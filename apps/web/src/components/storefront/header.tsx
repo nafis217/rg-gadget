@@ -221,7 +221,7 @@ export function StorefrontHeader() {
                 {searchResults.map((p) => (
                   <Link
                     key={p.id}
-                    href={`/product/${p.slug}`}
+                    href={`/product?slug=${encodeURIComponent(p.slug)}`}
                     onClick={() => setSearchOpen(false)}
                     className="flex items-center justify-between rounded-input px-3 py-2 text-sm hover:bg-surface"
                   >

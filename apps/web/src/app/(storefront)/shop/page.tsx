@@ -172,7 +172,7 @@ function ShopContent() {
                         {p.isFlashDeal && <Badge variant="amber">Flash</Badge>}
                       </div>
                     </div>
-                    <Link href={`/product/${p.slug}`}>
+                    <Link href={`/product?slug=${encodeURIComponent(p.slug)}`}>
                       <h2 className="mt-1 font-heading text-lg font-bold hover:underline">{p.name}</h2>
                     </Link>
                     <p className="mt-1 text-xs text-foreground-muted">{p.tagline}</p>

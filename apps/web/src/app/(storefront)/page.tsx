@@ -166,7 +166,7 @@ export default function HomePage() {
                       <div className="flex flex-col justify-between sm:col-span-7">
                         <div>
                           <span className="text-xs font-semibold text-[var(--accent)]">{p.brandName}</span>
-                          <Link href={`/product/${p.slug}`}>
+                          <Link href={`/product?slug=${encodeURIComponent(p.slug)}`}>
                             <h3 className="mt-1 font-heading text-xl font-bold hover:underline">{p.name}</h3>
                           </Link>
                           <div className="mt-2 flex items-baseline gap-2.5">
@@ -226,7 +226,7 @@ export default function HomePage() {
                         <span className="text-xs font-medium text-foreground-muted">{p.brandName}</span>
                         {p.isPreOrder && <Badge variant="amber">Pre-Order</Badge>}
                       </div>
-                      <Link href={`/product/${p.slug}`}>
+                      <Link href={`/product?slug=${encodeURIComponent(p.slug)}`}>
                         <h3 className="mt-1 font-heading text-base font-bold group-hover:text-[var(--accent)]">
                           {p.name}
                         </h3>
@@ -361,7 +361,7 @@ export default function HomePage() {
                   quizMatches.map((m) => (
                     <Link
                       key={m.id}
-                      href={`/product/${m.slug}`}
+                      href={`/product?slug=${encodeURIComponent(m.slug)}`}
                       className="rounded-card border border-border bg-surface p-4 transition hover:border-[var(--accent)]"
                     >
                       <div className="text-xs font-semibold text-[var(--accent)]">{m.brandName}</div>

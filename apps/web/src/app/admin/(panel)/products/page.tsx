@@ -128,7 +128,7 @@ function CreateProductForm({ lookups }: { lookups: CatalogLookups }) {
           },
         },
       }),
-    { invalidate: [PRODUCTS_KEY, ["admin", "inventory"], ["catalog"]], success: (r) => `Created /product/${r.slug}.` }
+    { invalidate: [PRODUCTS_KEY, ["admin", "inventory"], ["catalog"]], success: (r) => `Created /product?slug=${r.slug}.` }
   );
 
   return (

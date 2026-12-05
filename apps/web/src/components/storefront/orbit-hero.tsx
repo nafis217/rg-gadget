@@ -81,7 +81,7 @@ export function OrbitHero() {
             >
               Add to Orbit Cart <ArrowRight className="h-4 w-4" />
             </Button>
-            <Link href={`/product/${activeProduct.slug}`}>
+            <Link href={`/product?slug=${encodeURIComponent(activeProduct.slug)}`}>
               <Button variant="secondary" size="lg">
                 View Specs
               </Button>

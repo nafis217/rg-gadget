@@ -3,46 +3,44 @@
 Philippine gadget e-commerce storefront and admin back office built around the **ORBIT** brand concept.
 
 ## Stack
-- **Frontend (`apps/web`)**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS (CSS token architecture), TanStack Query, Framer Motion, GSAP ScrollTrigger, Lucide Icons. ESLint 9 + Vitest.
-- **Backend (`apps/api`)**: ASP.NET Core (.NET 10) Web API, Entity Framework Core 10, SQL Server, JWT access + refresh tokens in `httpOnly` cookies, optional TOTP 2FA, Hangfire background jobs, pluggable `IFileStorageService` (Local / S3-compatible) and `IPaymentGateway` (PayMongo / Xendit / HitPay, sandbox by default).
-- **Locale & Currency**: `Asia/Manila` (UTC+8), Philippine Peso, PSGC address hierarchy, `+63 9XX XXX XXXX` mobile validation, Data Privacy Act of 2012 (RA 10173) requests.
+Everything runs on Cloudflare's free tier. Live site: **https://rggadget.pages.dev**
+- **Frontend**: Next.js 16 (App Router, static export), React 19, TypeScript, Tailwind CSS, TanStack Query, Framer Motion, GSAP, Lucide Icons. ESLint 9 + Vitest.
+- **API**: TypeScript + [Hono](https://hono.dev) on **Cloudflare Pages Functions**, served same-origin at `/api/v1`. JWT access + rotating refresh tokens in `httpOnly` cookies, PBKDF2 password hashing, optional TOTP 2FA, role-based access, audit log.
+- **Database**: Cloudflare **D1** (SQLite). Stock and coupon limits are enforced by database triggers inside atomic batches.
+- **Uploads**: bank-transfer receipts in Cloudflare **Workers KV** (type-checked by magic bytes, admin-only download).
+- **Locale & Currency**: `Asia/Manila`, Philippine Peso, PSGC address hierarchy, `+63 9XX XXX XXXX` mobile validation, Data Privacy Act (RA 10173) requests.
 
-The storefront and the admin panel both read and write through the API: catalog, prices, stock, flash sales, checkout totals, orders, theme, homepage sections, pop-up toggles and store settings all live in the database. The browser only keeps the cart, wishlist, compare list and consent choice in `localStorage`.
+The storefront and the admin panel both read and write through the API. The browser only keeps the cart, wishlist, compare list and consent choice in `localStorage`.
 
-## Monorepo Structure
+## Structure
 ```
-RG-Gadget/
-├── apps/
-│   ├── web/                 # Next.js storefront + /admin back office + /styleguide
-│   └── api/                 # ASP.NET Core Web API (Domain / Application / Infrastructure / Api) + tests
-├── docs/                    # Architecture plan, database schema, deployment guide
-├── docker-compose.yml       # SQL Server 2022, Mailpit, API, Web
-└── .env.example             # Environment variable template
+RG-Gadget/apps/web/
+├── src/                 # Next.js storefront + /admin back office + /styleguide
+├── server/              # API: Hono app, auth, catalog/checkout logic, routes (public, auth, admin)
+├── functions/api/v1/    # Cloudflare Pages Functions entry ([[route]].ts → server/app.ts)
+├── migrations/          # D1 schema (0001) and seed data (0002)
+├── scripts/             # create-admin.mjs
+├── public/_headers      # security headers;  public/_redirects: old /product/:slug links
+└── wrangler.toml        # D1 + KV bindings
 ```
 
 ## Running locally
-Requirements: Node.js 20+, .NET 10 SDK.
+Requirements: Node.js 20+.
 
 ```bash
 npm install
-npm run dev:api        # http://localhost:5000 (in-memory database + demo data in Development)
-npm run dev:web        # http://localhost:3000
+cd apps/web
+echo "JWT_SECRET=$(openssl rand -hex 32)" > .dev.vars
+npm run db:migrate:local
+node scripts/create-admin.mjs you@example.com "Your Name" /tmp/admin.sql ./.admin-local.txt
+npx wrangler d1 execute rggadget --local --file /tmp/admin.sql
+npm run preview          # builds and serves site + API at http://localhost:8788
 ```
-
-In Development the API seeds a demo catalog and a demo admin:
-
-| URL | Email | Password |
-| --- | --- | --- |
-| http://localhost:3000/admin/login | `admin@rggadget.ph` | `OrbitAdmin!2026` |
-
-Swagger is available at http://localhost:5000/swagger (Development only).
-
-Or run everything with Docker: `docker compose up --build`.
+The admin password is written to the credentials file you name (keep it out of git).
 
 ## Checks
 ```bash
-npm run lint:web && npm run test:web && npm run build:web
-npm run test:api
+cd apps/web && npm run typecheck && npm run lint && npm run test && npm run build
 ```
 
 ## Admin roles
@@ -58,18 +56,17 @@ npm run test:api
 
 SuperAdmins and Managers can turn on 2FA for their own account from **Settings**. Admin changes are written to the audit log.
 
-## Production notes
-Step-by-step single-server deployment (Docker Compose + Caddy HTTPS + SQL Server): [`docs/deployment-guide.md`](docs/deployment-guide.md), using `docker-compose.prod.yml`.
+## Deploying (free: rggadget.pages.dev)
+```bash
+cd apps/web
+npx wrangler login
+npm run deploy           # build, apply D1 migrations, upload to Cloudflare Pages
+```
+One-time setup (already done for the live site): `wrangler d1 create rggadget`, `wrangler kv namespace create rggadget-uploads`
+(put both IDs in `wrangler.toml`), `wrangler pages project create rggadget`, and
+`openssl rand -hex 32 | wrangler pages secret put JWT_SECRET --project-name rggadget`.
+Create or reset an admin with `scripts/create-admin.mjs`, then `wrangler d1 execute rggadget --remote --file <sql>`.
 
-Online payment channels (GCash, Maya, cards) use sandbox adapters, so production runs with `Payments__OnlineEnabled=false`: checkout offers Cash on Delivery and Bank Transfer only until real gateway integrations are added.
+Online payment channels (GCash, Maya, cards) stay off unless `ONLINE_PAYMENTS_ENABLED=true`: checkout offers Cash on Delivery and Bank Transfer only. Set the store's legal details and bank-transfer instructions in **Admin → Settings** before taking real orders.
 
-See also `.env.example`. The API refuses to start outside Development unless:
-- `Jwt__AccessTokenSecret` is a random value of at least 32 bytes, and
-- every gateway's `Payments__*__WebhookSecret` is set.
-
-Also set:
-- `Auth__RequireHttps=true` (cookies marked `Secure`).
-- `Auth__CookieDomain` to the shared parent domain (e.g. `rggadget.ph`) when the web app and API are on different subdomains (`www.` / `api.`). Otherwise the web app's `/admin` guard cannot see the login cookie.
-- `Cors__AllowedOrigins` to the storefront origin(s).
-- `ForwardedHeaders__KnownProxies` to your reverse proxy IP(s), so rate limiting and audit logs see real client IPs.
-- `Seed__AdminPassword` once, to create the first SuperAdmin. Demo products are not seeded outside Development unless `Seed__DemoCatalog=true`.
+A custom domain can be attached later in the Cloudflare dashboard (Workers & Pages → rggadget → Custom domains).

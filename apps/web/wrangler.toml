@@ -1,0 +1,14 @@
+name = "rggadget"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "out"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rggadget"
+database_id = "b89313a0-293a-41aa-a34b-b87ef677966c"
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "UPLOADS"
+id = "c9cea124dca3421083cd75e325760785"

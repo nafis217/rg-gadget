@@ -1,3 +1,5 @@
+> **Note:** historical design document. The live system now runs on Cloudflare Pages Functions (TypeScript/Hono) + D1; see the README and `apps/web/migrations/` for the current schema.
+
 # RG Gadget — Architecture & Implementation Plan
 
 ## 1. Brand & Product Principles

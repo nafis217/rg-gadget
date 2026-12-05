@@ -1,3 +1,5 @@
+> **Note:** historical design document. The live system now runs on Cloudflare Pages Functions (TypeScript/Hono) + D1; see the README and `apps/web/migrations/` for the current schema.
+
 # RG Gadget — Database Schema Overview
 
 The database uses **SQL Server 2022** organized into 6 schemas (`core`, `catalog`, `inventory`, `sales`, `marketing`, `cms`). Full DDL is in [`schema.sql`](file:///Users/nafisalsafayet/Desktop/projects/RG-Gadget/docs/schema.sql).

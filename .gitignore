@@ -40,3 +40,7 @@ storage/
 
 # Production secrets (generated on the server)
 deploy/.env.production
+
+.dev.vars
+.wrangler/
+.admin-credentials.txt
