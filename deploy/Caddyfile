@@ -1,0 +1,26 @@
+# Caddy obtains and renews Let's Encrypt HTTPS certificates automatically.
+{
+	email {$ACME_EMAIL}
+}
+
+# Storefront + admin panel
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
+
+# API (called by the browser, with cookies, from https://{$DOMAIN})
+api.{$DOMAIN} {
+	encode zstd gzip
+	# Bank-proof uploads are capped at 5 MB by the API.
+	request_body {
+		max_size 6MB
+	}
+	# The background-job dashboard is never exposed publicly.
+	respond /hangfire* 404
+	reverse_proxy api:5000
+}

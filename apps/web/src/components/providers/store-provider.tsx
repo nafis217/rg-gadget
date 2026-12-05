@@ -29,6 +29,9 @@ export interface StoreSettingsState {
   freeShippingThresholdPhp: number;
   spinWheelEnabled: boolean;
   recentOrderToastEnabled: boolean;
+  /** False until real payment gateways are connected: checkout then offers COD and bank transfer only. */
+  onlinePaymentsEnabled: boolean;
+  bankTransferInstructions: string;
 }
 
 export interface StorefrontSection {
@@ -43,6 +46,8 @@ interface StorefrontConfig {
   freeShippingThresholdPhp: number;
   spinWheelEnabled: boolean;
   recentOrderToastEnabled: boolean;
+  onlinePaymentsEnabled?: boolean;
+  bankTransferInstructions?: string;
   sections: StorefrontSection[];
   announcements: string[];
   theme: { presetKey: string | null; violet: string; animationIntensity: string } | null;
@@ -62,6 +67,8 @@ const DEFAULT_SETTINGS: StoreSettingsState = {
   freeShippingThresholdPhp: 5000,
   spinWheelEnabled: false,
   recentOrderToastEnabled: false,
+  onlinePaymentsEnabled: false,
+  bankTransferInstructions: "",
 };
 
 export const MAX_QTY_PER_LINE = 20;
@@ -153,6 +160,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       codMaxPhp: c.codMaxPhp,
       freeShippingThresholdPhp: c.freeShippingThresholdPhp,
       spinWheelEnabled: c.spinWheelEnabled,
+      onlinePaymentsEnabled: c.onlinePaymentsEnabled ?? false,
+      bankTransferInstructions: c.bankTransferInstructions ?? "",
       recentOrderToastEnabled: c.recentOrderToastEnabled,
     };
   }, [config.data]);

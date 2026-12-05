@@ -59,7 +59,11 @@ npm run test:api
 SuperAdmins and Managers can turn on 2FA for their own account from **Settings**. Admin changes are written to the audit log.
 
 ## Production notes
-See [`docs/deployment-guide.md`](docs/deployment-guide.md) and `.env.example`. The API refuses to start outside Development unless:
+Step-by-step single-server deployment (Docker Compose + Caddy HTTPS + SQL Server): [`docs/deployment-guide.md`](docs/deployment-guide.md), using `docker-compose.prod.yml`.
+
+Online payment channels (GCash, Maya, cards) use sandbox adapters, so production runs with `Payments__OnlineEnabled=false`: checkout offers Cash on Delivery and Bank Transfer only until real gateway integrations are added.
+
+See also `.env.example`. The API refuses to start outside Development unless:
 - `Jwt__AccessTokenSecret` is a random value of at least 32 bytes, and
 - every gateway's `Payments__*__WebhookSecret` is set.
 

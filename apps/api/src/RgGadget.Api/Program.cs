@@ -22,11 +22,13 @@ var isDev = builder.Environment.IsDevelopment();
 // The dev placeholders live in source control, so anyone could forge JWTs or payment webhooks with them.
 const string DevJwtSecret = "DEV_FALLBACK_ACCESS_SECRET_AT_LEAST_32_CHARS_LONG";
 var jwtSecret = builder.Configuration["Jwt:AccessTokenSecret"];
+var onlinePaymentsEnabled = builder.Configuration.GetValue("Payments:OnlineEnabled", isDev);
 if (!isDev)
 {
     if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret == DevJwtSecret || jwtSecret.StartsWith("CHANGE_ME", StringComparison.Ordinal) || Encoding.UTF8.GetByteCount(jwtSecret) < 32)
         throw new InvalidOperationException("Jwt:AccessTokenSecret must be set to a unique random value of at least 32 bytes outside Development.");
-    foreach (var gw in new[] { "PayMongo", "Xendit", "HitPay" })
+    // Webhooks only matter when online payments are offered (otherwise they are rejected outright).
+    foreach (var gw in onlinePaymentsEnabled ? new[] { "PayMongo", "Xendit", "HitPay" } : [])
     {
         if (string.IsNullOrWhiteSpace(builder.Configuration[$"Payments:{gw}:WebhookSecret"]))
             throw new InvalidOperationException($"Payments:{gw}:WebhookSecret must be configured outside Development.");
@@ -61,9 +63,11 @@ builder.Services.AddScoped<ICheckoutService, CheckoutService>();
 builder.Services.AddScoped<StockReservationCleanupJob>();
 
 // Payment Gateways behind IPaymentGateway
-builder.Services.AddSingleton<IPaymentGateway>(sp => new SandboxPaymentGateway("PayMongo", sp.GetRequiredService<IConfiguration>(), allowSandboxSecret: isDev));
-builder.Services.AddSingleton<IPaymentGateway>(sp => new SandboxPaymentGateway("Xendit", sp.GetRequiredService<IConfiguration>(), allowSandboxSecret: isDev));
-builder.Services.AddSingleton<IPaymentGateway>(sp => new SandboxPaymentGateway("HitPay", sp.GetRequiredService<IConfiguration>(), allowSandboxSecret: isDev));
+builder.Services.AddSingleton(new PaymentOptions(onlinePaymentsEnabled));
+var allowSandboxSecret = isDev || !onlinePaymentsEnabled;
+builder.Services.AddSingleton<IPaymentGateway>(sp => new SandboxPaymentGateway("PayMongo", sp.GetRequiredService<IConfiguration>(), allowSandboxSecret));
+builder.Services.AddSingleton<IPaymentGateway>(sp => new SandboxPaymentGateway("Xendit", sp.GetRequiredService<IConfiguration>(), allowSandboxSecret));
+builder.Services.AddSingleton<IPaymentGateway>(sp => new SandboxPaymentGateway("HitPay", sp.GetRequiredService<IConfiguration>(), allowSandboxSecret));
 
 // Hangfire
 builder.Services.AddHangfire(cfg => cfg.UseInMemoryStorage());
@@ -153,11 +157,15 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<RgGadgetDbContext>();
+    // SQL Server: create/upgrade the schema from the EF Core migrations before seeding.
+    if (db.Database.IsRelational())
+        await db.Database.MigrateAsync();
     // The well-known demo admin password is only ever seeded in Development.
     var adminPassword = isDev ? DemoSeeder.DemoAdminPassword : app.Configuration["Seed:AdminPassword"];
     // Demo products are for evaluation; production starts with an empty catalogue unless opted in.
     var seedDemoCatalog = app.Configuration.GetValue("Seed:DemoCatalog", isDev);
-    await DemoSeeder.SeedAsync(db, adminPassword, seedDemoCatalog);
+    var adminEmail = isDev ? DemoSeeder.DemoAdminEmail : app.Configuration["Seed:AdminEmail"] ?? DemoSeeder.DemoAdminEmail;
+    await DemoSeeder.SeedAsync(db, adminPassword, seedDemoCatalog, adminEmail: adminEmail);
 }
 
 if (isDev)

@@ -10,6 +10,7 @@ public static class StoreSettingKeys
     public const string Phone = "Business.Phone";
     public const string Email = "Business.Email";
     public const string WarrantyTerms = "Business.WarrantyTerms";
+    public const string BankTransferInstructions = "Payments.BankTransferInstructions";
 
     // {"amount":12345}
     public const string CodMaxPhp = "Payments.CodMaxPhp";
@@ -19,7 +20,7 @@ public static class StoreSettingKeys
     public const string SpinWheelEnabled = "Marketing.SpinWheelEnabled";
     public const string RecentOrderToastEnabled = "Marketing.RecentOrderToastEnabled";
 
-    public static readonly string[] BusinessKeys = [LegalName, DtiNumber, StoreAddress, Phone, Email, WarrantyTerms];
+    public static readonly string[] BusinessKeys = [LegalName, DtiNumber, StoreAddress, Phone, Email, WarrantyTerms, BankTransferInstructions];
 }
 
 public static class OrderStatuses
@@ -60,4 +61,13 @@ public static class StorefrontSectionKeys
         ("gadget_quiz", "Find My Gadget Quiz"),
         ("reviews_faq", "Compare, Trade-In, Reviews & FAQ"),
     ];
+}
+
+/// <summary>
+/// Whether online payment channels (GCash, Maya, cards, ...) are offered. Off outside Development unless
+/// Payments:OnlineEnabled=true, because the gateways are sandbox adapters until real integrations are added.
+/// </summary>
+public sealed record PaymentOptions(bool OnlineEnabled)
+{
+    public static readonly string[] OfflineChannels = ["COD", "BankTransfer"];
 }

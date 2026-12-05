@@ -15,8 +15,13 @@ namespace RgGadget.Api.Controllers;
 public class StorefrontController : ControllerBase
 {
     private readonly RgGadgetDbContext _db;
+    private readonly PaymentOptions _payments;
 
-    public StorefrontController(RgGadgetDbContext db) => _db = db;
+    public StorefrontController(RgGadgetDbContext db, PaymentOptions payments)
+    {
+        _db = db;
+        _payments = payments;
+    }
 
     [HttpGet("config")]
     public async Task<ActionResult<object>> GetConfig(CancellationToken ct)
@@ -42,6 +47,8 @@ public class StorefrontController : ControllerBase
                 email = Text(StoreSettingKeys.Email),
                 warrantyTerms = Text(StoreSettingKeys.WarrantyTerms),
             },
+            onlinePaymentsEnabled = _payments.OnlineEnabled,
+            bankTransferInstructions = Text(StoreSettingKeys.BankTransferInstructions),
             codMaxPhp = await StoreSettingsReader.GetAmountAsync(_db, StoreSettingKeys.CodMaxPhp, 25000m, ct),
             freeShippingThresholdPhp = await StoreSettingsReader.GetAmountAsync(_db, StoreSettingKeys.FreeShippingThresholdPhp, 5000m, ct),
             spinWheelEnabled = await StoreSettingsReader.GetEnabledAsync(_db, StoreSettingKeys.SpinWheelEnabled, false, ct),

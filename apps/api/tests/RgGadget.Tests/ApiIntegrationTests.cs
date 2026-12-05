@@ -10,7 +10,7 @@ using Xunit;
 namespace RgGadget.Tests;
 
 /// <summary>Boots the real API (in-memory DB, demo seed) once per test and drives it over HTTP.</summary>
-public sealed class ApiFactory : WebApplicationFactory<Program>
+public class ApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _dbName = $"RgApi_{Guid.NewGuid():N}";
 
@@ -23,6 +23,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimits:Sensitive", "10000");
         builder.UseSetting("RateLimits:Auth", "10000");
         builder.UseSetting("Storage:LocalPath", Path.Combine(Path.GetTempPath(), _dbName));
+    }
+}
+
+/// <summary>Production-like payments: online channels (sandbox gateways) switched off.</summary>
+public sealed class OfflinePaymentsApiFactory : ApiFactory
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("Payments:OnlineEnabled", "false");
     }
 }
 
@@ -262,5 +272,28 @@ public class ApiIntegrationTests : IDisposable
         var admin = await AdminClientAsync();
         var requests = await ReadJson(await admin.GetAsync("/api/v1/admin/requests"));
         Assert.Equal("+63 917 555 0199", requests.GetProperty("tradeIns")[0].GetProperty("customerMobile").GetString());
+    }
+
+    [Fact]
+    public async Task OnlinePaymentsOff_RejectsOnlineChannelsAndWebhooks_AllowsCod()
+    {
+        using var factory = new OfflinePaymentsApiFactory();
+        var client = factory.CreateClient();
+
+        var config = await ReadJson(await client.GetAsync("/api/v1/storefront/config"));
+        Assert.False(config.GetProperty("onlinePaymentsEnabled").GetBoolean());
+
+        var products = await ReadJson(await client.GetAsync("/api/v1/catalog/products"));
+        var airpods = products.EnumerateArray().First(p => p.GetProperty("name").GetString()!.Contains("AirPods"));
+        var variantId = airpods.GetProperty("variants")[0].GetProperty("id").GetString()!;
+
+        var gcash = await client.PostAsJsonAsync("/api/v1/checkout/place-order", CheckoutBody(variantId, "GCash"));
+        Assert.Equal(HttpStatusCode.BadRequest, gcash.StatusCode);
+
+        var cod = await client.PostAsJsonAsync("/api/v1/checkout/place-order", CheckoutBody(variantId, "COD"));
+        Assert.Equal(HttpStatusCode.OK, cod.StatusCode);
+
+        var webhook = await client.PostAsync("/api/v1/webhooks/payments/PayMongo", new StringContent("{}"));
+        Assert.Equal(HttpStatusCode.NotFound, webhook.StatusCode);
     }
 }

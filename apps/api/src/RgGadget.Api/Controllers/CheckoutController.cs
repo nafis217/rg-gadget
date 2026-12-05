@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using RgGadget.Application.DTOs;
 using RgGadget.Application.Interfaces;
+using RgGadget.Domain;
 using RgGadget.Infrastructure.Persistence;
 
 namespace RgGadget.Api.Controllers;
@@ -16,12 +17,14 @@ public class CheckoutController : ControllerBase
     private readonly IPricingService _pricing;
     private readonly ICheckoutService _checkout;
     private readonly RgGadgetDbContext _db;
+    private readonly PaymentOptions _payments;
 
-    public CheckoutController(IPricingService pricing, ICheckoutService checkout, RgGadgetDbContext db)
+    public CheckoutController(IPricingService pricing, ICheckoutService checkout, RgGadgetDbContext db, PaymentOptions payments)
     {
         _pricing = pricing;
         _checkout = checkout;
         _db = db;
+        _payments = payments;
     }
 
     [HttpPost("quote")]
@@ -41,6 +44,9 @@ public class CheckoutController : ControllerBase
     [HttpPost("place-order")]
     public async Task<ActionResult<CheckoutResponse>> PlaceOrder([FromBody] CheckoutRequest req, CancellationToken ct)
     {
+        if (!_payments.OnlineEnabled && !PaymentOptions.OfflineChannels.Contains(req.PaymentChannel, StringComparer.OrdinalIgnoreCase))
+            return BadRequest(new { message = "Online payments are not available yet. Please choose Cash on Delivery or Bank Transfer." });
+
         Guid? userId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
         try
         {
@@ -89,12 +95,20 @@ public class CheckoutController : ControllerBase
 public class PaymentsWebhookController : ControllerBase
 {
     private readonly ICheckoutService _checkout;
+    private readonly PaymentOptions _payments;
 
-    public PaymentsWebhookController(ICheckoutService checkout) => _checkout = checkout;
+    public PaymentsWebhookController(ICheckoutService checkout, PaymentOptions payments)
+    {
+        _checkout = checkout;
+        _payments = payments;
+    }
 
     [HttpPost("{gateway}")]
     public async Task<IActionResult> Handle(string gateway, CancellationToken ct)
     {
+        // With online payments off the gateways may use the public sandbox secret, so never trust webhooks.
+        if (!_payments.OnlineEnabled) return NotFound();
+
         using var reader = new StreamReader(Request.Body);
         var rawBody = await reader.ReadToEndAsync(ct);
         var sig = Request.Headers["X-Webhook-Signature"].FirstOrDefault()

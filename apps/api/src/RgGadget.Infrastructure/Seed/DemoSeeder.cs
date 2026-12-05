@@ -32,9 +32,16 @@ public static class DemoSeeder
         RgGadgetDbContext db,
         string? adminPassword = DemoAdminPassword,
         bool seedDemoCatalog = true,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string adminEmail = DemoAdminEmail)
     {
-        if (await db.Roles.AnyAsync(ct)) return;
+        if (await db.Roles.AnyAsync(ct))
+        {
+            // Already initialised: still create the first SuperAdmin if none exists yet, so an admin
+            // can be added on a later start by setting Seed__AdminPassword.
+            await EnsureSuperAdminAsync(db, adminEmail, adminPassword, ct);
+            return;
+        }
 
         var roles = new[]
         {
@@ -47,8 +54,8 @@ public static class DemoSeeder
         {
             var adminUser = new User
             {
-                Email = DemoAdminEmail,
-                NormalizedEmail = DemoAdminEmail.ToUpperInvariant(),
+                Email = adminEmail,
+                NormalizedEmail = adminEmail.ToUpperInvariant(),
                 PasswordHash = PasswordHasher.Hash(adminPassword),
                 FullName = "RG SuperAdmin",
                 IsAdmin = true
@@ -272,5 +279,27 @@ public static class DemoSeeder
             new Announcement { Text = "Free nationwide shipping on orders ₱5,000+ · Sulit deals daily!", SortOrder = 1 },
             new Announcement { Text = "GCash, Maya, QR Ph, Cards & COD (up to ₱25,000) accepted", SortOrder = 2 }
         );
+    }
+
+    private static async Task EnsureSuperAdminAsync(RgGadgetDbContext db, string adminEmail, string? adminPassword, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(adminPassword)) return;
+        var superAdminRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == RoleNames.SuperAdmin, ct);
+        if (superAdminRole == null || await db.UserRoles.AnyAsync(ur => ur.RoleId == superAdminRole.Id, ct)) return;
+
+        var normalized = adminEmail.ToUpperInvariant();
+        if (await db.Users.AnyAsync(u => u.NormalizedEmail == normalized, ct)) return; // never take over an existing account
+
+        var adminUser = new User
+        {
+            Email = adminEmail,
+            NormalizedEmail = normalized,
+            PasswordHash = PasswordHasher.Hash(adminPassword),
+            FullName = "RG SuperAdmin",
+            IsAdmin = true
+        };
+        db.Users.Add(adminUser);
+        db.UserRoles.Add(new UserRole { UserId = adminUser.Id, RoleId = superAdminRole.Id });
+        await db.SaveChangesAsync(ct);
     }
 }

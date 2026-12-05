@@ -17,6 +17,8 @@ import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/field";
 import { Card } from "@/components/ui/card";
 
+const OFFLINE_CHANNELS = ["COD", "BankTransfer"];
+
 const PAYMENT_CHANNELS = [
   { id: "GCash", label: "GCash" },
   { id: "Maya", label: "Maya Wallet" },
@@ -76,7 +78,10 @@ export default function CheckoutPage() {
 
   const [courier, setCourier] = useState("J&T");
   const [gateway, setGateway] = useState("PayMongo");
-  const [channel, setChannel] = useState("GCash");
+  const [channelChoice, setChannel] = useState<string | null>(null);
+  const channels = settings.onlinePaymentsEnabled ? PAYMENT_CHANNELS : PAYMENT_CHANNELS.filter((c) => OFFLINE_CHANNELS.includes(c.id));
+  // Default to the first offered method; fall back if the chosen one is no longer offered.
+  const channel = channelChoice && channels.some((c) => c.id === channelChoice) ? channelChoice : channels[0].id;
   const [couponInput, setCouponInput] = useState("");
   const [proof, setProof] = useState<{ name: string; url: string } | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -300,18 +305,18 @@ export default function CheckoutPage() {
                   <option value="StorePickup">Store Pickup (Free)</option>
                 </Select>
               </Field>
-              <Field label="Payment provider">
+              {settings.onlinePaymentsEnabled && <Field label="Payment provider">
                 <Select value={gateway} onChange={(e) => setGateway(e.target.value)} disabled={channel === "COD" || channel === "BankTransfer"}>
                   <option value="PayMongo">PayMongo</option>
                   <option value="Xendit">Xendit</option>
                   <option value="HitPay">HitPay</option>
                 </Select>
-              </Field>
+              </Field>}
             </div>
 
             <fieldset className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <legend className="sr-only">Payment method</legend>
-              {PAYMENT_CHANNELS.map((ch) => (
+              {channels.map((ch) => (
                 <label
                   key={ch.id}
                   className={`flex cursor-pointer items-center gap-2.5 rounded-input border p-3 text-xs font-medium ${channel === ch.id ? "orbit-border bg-surface" : "border-border"}`}
@@ -324,6 +329,11 @@ export default function CheckoutPage() {
 
             {channel === "BankTransfer" && (
               <div className="mt-4 rounded-input border border-border bg-surface p-3 text-xs">
+                {settings.bankTransferInstructions && (
+                  <div className="mb-3 whitespace-pre-line rounded-input bg-surface-2 p-3 font-medium">
+                    {`Pay ${totalPhp !== undefined ? formatPhp(totalPhp) : "your order total"} to:\n${settings.bankTransferInstructions}`}
+                  </div>
+                )}
                 <p className="font-semibold">Upload your bank transfer receipt</p>
                 <p className="mt-1 text-foreground-muted">JPG, PNG, WebP or PDF, up to 5 MB. Our team verifies it before packing your order.</p>
                 <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-pill border border-border px-3 py-1.5 hover:border-[var(--accent)]">

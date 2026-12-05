@@ -193,6 +193,7 @@ export interface StoreSettings {
   warrantyTerms: string;
   codMaxPhp: number;
   freeShippingThresholdPhp: number;
+  bankTransferInstructions: string;
 }
 
 export interface StaffMember {

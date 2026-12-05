@@ -100,7 +100,8 @@ public class AdminDashboardController : AdminControllerBase
             Text(StoreSettingKeys.LegalName), Text(StoreSettingKeys.DtiNumber), Text(StoreSettingKeys.StoreAddress),
             Text(StoreSettingKeys.Phone), Text(StoreSettingKeys.Email), Text(StoreSettingKeys.WarrantyTerms),
             await StoreSettingsReader.GetAmountAsync(Db, StoreSettingKeys.CodMaxPhp, 25000m, ct),
-            await StoreSettingsReader.GetAmountAsync(Db, StoreSettingKeys.FreeShippingThresholdPhp, 5000m, ct));
+            await StoreSettingsReader.GetAmountAsync(Db, StoreSettingKeys.FreeShippingThresholdPhp, 5000m, ct),
+            Text(StoreSettingKeys.BankTransferInstructions));
     }
 
     [Authorize(Policy = "ManageSettings")]
@@ -115,6 +116,7 @@ public class AdminDashboardController : AdminControllerBase
             [StoreSettingKeys.Phone] = dto.Phone,
             [StoreSettingKeys.Email] = dto.Email,
             [StoreSettingKeys.WarrantyTerms] = dto.WarrantyTerms,
+            [StoreSettingKeys.BankTransferInstructions] = dto.BankTransferInstructions ?? "",
         };
         if (texts.Values.Any(v => v.Length > 2000))
             return Invalid("Each text setting must be 2000 characters or fewer.");
@@ -123,7 +125,7 @@ public class AdminDashboardController : AdminControllerBase
 
         var before = await LoadStoreSettingsAsync(ct);
         foreach (var (key, value) in texts)
-            await UpsertAsync(key, "Business", StoreSettingsReader.ValueJson(value.Trim()), ct);
+            await UpsertAsync(key, key.Split('.')[0], StoreSettingsReader.ValueJson(value.Trim()), ct);
         await UpsertAsync(StoreSettingKeys.CodMaxPhp, "Payments", StoreSettingsReader.AmountJson(dto.CodMaxPhp), ct);
         await UpsertAsync(StoreSettingKeys.FreeShippingThresholdPhp, "Shipping", StoreSettingsReader.AmountJson(dto.FreeShippingThresholdPhp), ct);
         await Db.SaveChangesAsync(ct);
@@ -158,4 +160,4 @@ public class AdminDashboardController : AdminControllerBase
 
 public record StoreSettingsDto(
     string LegalName, string DtiNumber, string StoreAddress, string Phone, string Email, string WarrantyTerms,
-    decimal CodMaxPhp, decimal FreeShippingThresholdPhp);
+    decimal CodMaxPhp, decimal FreeShippingThresholdPhp, string? BankTransferInstructions = "");

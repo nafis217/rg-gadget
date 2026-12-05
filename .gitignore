@@ -37,3 +37,6 @@ Thumbs.db
 
 # Runtime file uploads (Storage__LocalPath)
 storage/
+
+# Production secrets (generated on the server)
+deploy/.env.production

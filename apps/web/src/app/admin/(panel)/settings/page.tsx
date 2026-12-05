@@ -69,6 +69,9 @@ function StoreSettingsForm({ saved }: { saved: StoreSettings }) {
         <Field label="Free shipping threshold (₱)">
           <Input type="number" min={0} value={form.freeShippingThresholdPhp} onChange={(e) => set({ freeShippingThresholdPhp: Number(e.target.value) })} required />
         </Field>
+        <Field label="Bank transfer instructions" hint="Shown at checkout when a customer picks Bank Transfer: bank, account name, account number." className="sm:col-span-2">
+          <Textarea rows={3} value={form.bankTransferInstructions} onChange={(e) => set({ bankTransferInstructions: e.target.value })} maxLength={2000} />
+        </Field>
         <Field label="Warranty terms" className="sm:col-span-2">
           <Textarea rows={4} value={form.warrantyTerms} onChange={(e) => set({ warrantyTerms: e.target.value })} maxLength={4000} />
         </Field>
