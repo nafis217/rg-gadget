@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Search, Heart, GitCompareArrows, ShoppingBag, User, Sun, Moon, ChevronDown, X, ShieldCheck
+  Search, Heart, GitCompareArrows, ShoppingBag, User, Sun, Moon, ChevronDown, X
 } from "lucide-react";
 import { OrbitLogo } from "@/components/orbit/orbit-logo";
 import { useTheme } from "@/components/providers/theme-provider";
@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 
 const DEFAULT_ANNOUNCEMENTS = [
   "Free nationwide shipping on orders ₱5,000+ · Sulit deals daily!",
-  "GCash, Maya, QR Ph, Cards & COD (up to ₱25,000) accepted",
+  "Cash on Delivery (up to ₱25,000) and Bank Transfer accepted",
   "Same-day Lalamove / Grab delivery available in Metro Manila",
 ];
 
@@ -53,7 +53,7 @@ export function StorefrontHeader() {
       {/* 1. Rotating Announcement Ticker */}
       <div className="bg-ink px-4 py-1.5 text-center text-xs font-medium text-white">
         <span className="inline-flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-aqua" />
+          <span className="h-1.5 w-1.5 rounded-full bg-success" />
           {announcements[tickerIdx % announcements.length]}
         </span>
       </div>
@@ -119,9 +119,6 @@ export function StorefrontHeader() {
               <Link href="/orders/track" className="text-sm font-medium text-foreground hover:text-[var(--accent)]">
                 Track Order
               </Link>
-              <Link href="/admin" className="inline-flex items-center gap-1 text-xs font-semibold text-foreground-muted hover:text-[var(--accent)]">
-                <ShieldCheck className="h-3.5 w-3.5" /> Admin
-              </Link>
             </nav>
           </div>
 
@@ -152,7 +149,7 @@ export function StorefrontHeader() {
             >
               <Heart className="h-4 w-4" />
               {wishlist.length > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-violet px-1 text-[10px] font-bold text-white">
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-bold text-[var(--accent-foreground)]">
                   {wishlist.length}
                 </span>
               )}
@@ -165,7 +162,7 @@ export function StorefrontHeader() {
             >
               <GitCompareArrows className="h-4 w-4" />
               {compareIds.length > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-aqua px-1 text-[10px] font-bold text-ink">
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-bold text-[var(--accent-foreground)]">
                   {compareIds.length}
                 </span>
               )}

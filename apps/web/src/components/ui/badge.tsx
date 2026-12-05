@@ -8,10 +8,10 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default: "bg-surface-2 text-foreground border border-border",
-        violet: "bg-violet text-white",
-        aqua: "bg-aqua text-ink",
+        violet: "bg-[var(--accent)] text-[var(--accent-foreground)]",
+        aqua: "bg-surface-2 text-foreground border border-border",
         amber: "bg-amber text-ink",
-        lime: "bg-lime text-ink",
+        lime: "bg-surface-2 text-foreground border border-border",
         success: "bg-success text-white",
         danger: "bg-danger text-white",
       },

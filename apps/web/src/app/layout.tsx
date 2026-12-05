@@ -3,7 +3,6 @@ import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import "@/styles/tokens.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { StoreProvider } from "@/components/providers/store-provider";
-import { OrbitLoader } from "@/components/orbit/orbit-loader";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -28,7 +27,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "RG Gadget — Your tech, in orbit.",
+    default: "RG Gadget — Gadgets in the Philippines",
     template: "%s | RG Gadget",
   },
   description:
@@ -39,7 +38,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0B1020",
+  themeColor: "#0A0A0A",
 };
 
 export default function RootLayout({
@@ -56,7 +55,6 @@ export default function RootLayout({
       <body className="min-h-screen antialiased">
         <ThemeProvider>
           <StoreProvider>
-            <OrbitLoader />
             {children}
           </StoreProvider>
         </ThemeProvider>

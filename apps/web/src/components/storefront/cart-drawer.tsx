@@ -24,7 +24,7 @@ export function CartDrawer() {
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div className="flex items-center gap-2 font-heading text-lg font-bold">
             <ShoppingBag className="h-5 w-5 text-[var(--accent)]" />
-            Your Orbit Cart
+            Your Cart
           </div>
           <button
             type="button"
@@ -126,7 +126,7 @@ export function CartDrawer() {
               {bundleSuggestion && !cart.some((i) => i.productId === bundleSuggestion.id) && (
                 <div className="rounded-card border border-border bg-surface p-3.5">
                   <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-                    Complete Your Orbit
+                    Goes well with
                   </p>
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <div>

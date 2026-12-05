@@ -3,107 +3,73 @@
 @tailwind utilities;
 
 :root {
-  /* Core Palette Tokens */
-  --ink: #0B1020;
-  --ink-2: #151B30;
-  --paper: #F7F8FC;
+  /* Monochrome palette: black, white and neutral greys. Colour is reserved for status (amber/green/red). */
+  --ink: #0A0A0A;
+  --ink-2: #161616;
+  --paper: #FFFFFF;
   --white: #FFFFFF;
-  --violet: #5B3DF5;
-  --violet-soft: #A08CFF;
-  --aqua: #2EE6C5;
-  --amber: #FFB020;
-  --lime: #C6F432;
-  --muted: #4A5170;
-  --muted-dark: #A9B1D1;
-  --success: #0F7A55;
+  --violet: #0A0A0A;        /* primary accent (light mode): black */
+  --violet-soft: #FAFAFA;   /* primary accent (dark mode): white */
+  --aqua: #E5E5E5;
+  --amber: #F5A524;
+  --lime: #D4D4D4;
+  --muted: #5C5C5C;
+  --muted-dark: #A3A3A3;
+  --success: #15803D;
   --danger: #C8243C;
 
-  /* Signature Orbit Gradient (for rings, borders, glows only) */
-  --orbit-gradient: linear-gradient(120deg, #5B3DF5, #2EE6C5);
+  /* Hairline border used by .orbit-border (kept as a neutral outline) */
+  --orbit-gradient: linear-gradient(rgba(115, 115, 115, 0.35), rgba(115, 115, 115, 0.35));
 
-  /* Radii (4px grid) */
-  --radius-input: 12px;
-  --radius-card: 20px;
+  /* Radii */
+  --radius-input: 10px;
+  --radius-card: 16px;
   --radius-pill: 999px;
 
   /* Fluid Type Scale (12, 14, 16, 20, 24, 32, 48, 72) */
-  --text-xs: clamp(0.75rem, 0.72rem + 0.12vw, 0.75rem);      /* 12px */
-  --text-sm: clamp(0.875rem, 0.84rem + 0.15vw, 0.875rem);   /* 14px */
-  --text-base: clamp(1rem, 0.96rem + 0.2vw, 1rem);          /* 16px */
-  --text-lg: clamp(1.125rem, 1.05rem + 0.35vw, 1.25rem);    /* 20px */
-  --text-xl: clamp(1.25rem, 1.15rem + 0.5vw, 1.5rem);       /* 24px */
-  --text-2xl: clamp(1.5rem, 1.3rem + 1vw, 2rem);            /* 32px */
-  --text-3xl: clamp(2rem, 1.5rem + 2.2vw, 3rem);            /* 48px */
-  --text-4xl: clamp(2.5rem, 1.8rem + 3.5vw, 4.5rem);        /* 72px */
+  --text-xs: clamp(0.75rem, 0.72rem + 0.12vw, 0.75rem);
+  --text-sm: clamp(0.875rem, 0.84rem + 0.15vw, 0.875rem);
+  --text-base: clamp(1rem, 0.96rem + 0.2vw, 1rem);
+  --text-lg: clamp(1.125rem, 1.05rem + 0.35vw, 1.25rem);
+  --text-xl: clamp(1.25rem, 1.15rem + 0.5vw, 1.5rem);
+  --text-2xl: clamp(1.5rem, 1.3rem + 1vw, 2rem);
+  --text-3xl: clamp(2rem, 1.5rem + 2.2vw, 3rem);
+  --text-4xl: clamp(2.5rem, 1.8rem + 3.5vw, 4.5rem);
 
-  /* Semantic Light Mode Defaults */
-  --surface: var(--paper);
+  /* Light mode */
+  --surface: #FAFAFA;
   --surface-2: var(--white);
   --foreground: var(--ink);
   --foreground-muted: var(--muted);
   --accent: var(--violet);
   --accent-foreground: var(--white);
-  --border: rgba(11, 16, 32, 0.12);
-  --glass-bg: rgba(247, 248, 252, 0.82);
-  --focus-ring: var(--violet);
-  --variant-glow: rgba(91, 61, 245, 0.22);
+  --border: rgba(0, 0, 0, 0.1);
+  --glass-bg: rgba(255, 255, 255, 0.85);
+  --focus-ring: var(--ink);
+  --variant-glow: transparent;
+  --photo-bg: #FFFFFF;
 
-  /* Soft Layered Shadows */
-  --shadow-soft: 0 2px 8px rgba(11, 16, 32, 0.05), 0 12px 32px rgba(11, 16, 32, 0.08);
-  --shadow-orbit: 0 0 0 1px rgba(91, 61, 245, 0.15), 0 16px 40px -12px rgba(91, 61, 245, 0.25);
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --shadow-orbit: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.08);
 }
 
-/* Dark Mode */
+/* Dark mode */
 [data-mode="dark"] {
   --surface: var(--ink);
   --surface-2: var(--ink-2);
-  --foreground: var(--white);
+  --foreground: #FAFAFA;
   --foreground-muted: var(--muted-dark);
   --accent: var(--violet-soft);
   --accent-foreground: var(--ink);
-  --border: rgba(169, 177, 209, 0.18);
-  --glass-bg: rgba(11, 16, 32, 0.82);
-  --focus-ring: var(--aqua);
-  --shadow-soft: 0 4px 12px rgba(0, 0, 0, 0.28), 0 18px 40px rgba(0, 0, 0, 0.42);
-  --shadow-orbit: 0 0 0 1px rgba(46, 230, 197, 0.2), 0 16px 44px -10px rgba(46, 230, 197, 0.2);
+  --border: rgba(255, 255, 255, 0.12);
+  --glass-bg: rgba(10, 10, 10, 0.85);
+  --focus-ring: #FAFAFA;
+  --photo-bg: #FFFFFF;
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
+  --shadow-orbit: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
-/* Zone Themes (smooth 500ms transition) */
-[data-zone="apple"] {
-  --surface: var(--paper);
-  --surface-2: var(--white);
-  --foreground: var(--ink);
-  --foreground-muted: var(--muted);
-  --accent: var(--violet);
-  --accent-foreground: var(--white);
-  --border: rgba(11, 16, 32, 0.1);
-  --glass-bg: rgba(247, 248, 252, 0.85);
-  --focus-ring: var(--violet);
-}
-
-[data-zone="dji"] {
-  --surface: var(--ink);
-  --surface-2: var(--ink-2);
-  --foreground: var(--white);
-  --foreground-muted: var(--muted-dark);
-  --accent: var(--aqua);
-  --accent-foreground: var(--ink);
-  --border: rgba(46, 230, 197, 0.2);
-  --glass-bg: rgba(11, 16, 32, 0.85);
-  --focus-ring: var(--aqua);
-}
-
-[data-zone="fitness"] {
-  --surface: var(--ink);
-  --surface-2: var(--ink-2);
-  --foreground: var(--white);
-  --foreground-muted: var(--muted-dark);
-  --accent: var(--lime);
-  --accent-foreground: var(--ink);
-  --border: rgba(198, 244, 50, 0.22);
-  --glass-bg: rgba(11, 16, 32, 0.85);
-  --focus-ring: var(--lime);
-}
+/* Category zones no longer change colours: the whole store keeps one look. */
 
 html {
   scroll-behavior: smooth;

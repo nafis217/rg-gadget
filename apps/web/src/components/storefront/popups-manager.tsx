@@ -172,7 +172,7 @@ function SpinWheelDialog({ onClose }: { onClose: () => void }) {
           <X className="h-4 w-4" />
         </button>
         <div className="inline-flex items-center gap-1.5 rounded-pill bg-amber px-3 py-1 text-xs font-bold text-ink">
-          <Sparkles className="h-3.5 w-3.5" /> Spin the Orbit
+          <Sparkles className="h-3.5 w-3.5" /> Spin & Win
         </div>
         <h3 id="spin-title" className="mt-3 font-heading text-2xl font-bold">
           {draw.data ? draw.data.label : "One free spin per visit"}

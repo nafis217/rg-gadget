@@ -55,7 +55,6 @@ export function StorefrontFooter() {
               <li><Link href="/privacy" className="hover:text-foreground">Privacy Policy (DPA 2012)</Link></li>
               <li><Link href="/terms" className="hover:text-foreground">Terms & Warranty</Link></li>
               <li><Link href="/account" className="hover:text-foreground">Data Deletion Request</Link></li>
-              <li><Link href="/styleguide" className="hover:text-foreground">ORBIT Styleguide</Link></li>
             </ul>
           </div>
 
@@ -77,7 +76,7 @@ export function StorefrontFooter() {
             </form>
             {subscribed && (
               <p className="mt-2 text-xs font-medium text-success">
-                Subscribed! Watch your inbox for our next Orbit drop.
+                Subscribed! Watch your inbox for our next deals.
               </p>
             )}
           </div>
@@ -85,11 +84,8 @@ export function StorefrontFooter() {
 
         <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6 text-xs text-foreground-muted">
           <div className="flex flex-wrap gap-2">
-            <span className="rounded-pill border border-border px-2.5 py-1">GCash</span>
-            <span className="rounded-pill border border-border px-2.5 py-1">Maya</span>
-            <span className="rounded-pill border border-border px-2.5 py-1">QR Ph</span>
-            <span className="rounded-pill border border-border px-2.5 py-1">Cards & Installments</span>
-            <span className="rounded-pill border border-border px-2.5 py-1">COD</span>
+            <span className="rounded-pill border border-border px-2.5 py-1">Cash on Delivery</span>
+            <span className="rounded-pill border border-border px-2.5 py-1">Bank Transfer</span>
             <span className="rounded-pill border border-border px-2.5 py-1">J&T · LBC · Ninja Van · Lalamove</span>
           </div>
           <span>© {new Date().getFullYear()} RG Gadget Philippines · Asia/Manila</span>

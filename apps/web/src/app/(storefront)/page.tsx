@@ -3,8 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ShieldCheck, Lock, Truck, CreditCard, Headphones, Flame, ArrowRight,
-  GitCompareArrows, RefreshCw, Activity, Sparkles, ChevronDown
+  ShieldCheck, Lock, Truck, CreditCard, Headphones, Flame, ArrowRight, ArrowUpRight,
+  GitCompareArrows, RefreshCw, Activity, Sparkles, ChevronDown, Smartphone, Camera
 } from "lucide-react";
 import { OrbitHero } from "@/components/storefront/orbit-hero";
 import { DjiScrollStory } from "@/components/storefront/dji-scroll-story";
@@ -70,9 +70,9 @@ export default function HomePage() {
           <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
             <div className="mb-6 flex items-end justify-between">
               <div>
-                <h2 className="font-heading text-2xl font-bold sm:text-3xl">Explore by Orbit Zone</h2>
+                <h2 className="font-heading text-2xl font-bold sm:text-3xl">Shop by Category</h2>
                 <p className="mt-1 text-sm text-foreground-muted">
-                  Each zone adapts its theme smoothly to match the gear.
+                  Apple, DJI, wearables and accessories.
                 </p>
               </div>
               <Link href="/shop" className="text-sm font-semibold text-[var(--accent)] hover:underline">
@@ -81,27 +81,69 @@ export default function HomePage() {
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {CATEGORIES.map((c, idx) => (
-                <Link
-                  key={c.slug}
-                  href={`/shop?category=${c.slug}`}
-                  onClick={() => setZone(c.zone)}
-                  className={`group rounded-card border border-border bg-surface-2 p-6 shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-[var(--accent)] ${
-                    idx === 0 ? "sm:col-span-2" : ""
-                  }`}
-                >
-                  <Badge variant={c.zone === "dji" ? "aqua" : c.zone === "fitness" ? "lime" : "violet"}>
-                    {c.count} items
-                  </Badge>
-                  <h3 className="mt-4 font-heading text-xl font-bold group-hover:text-[var(--accent)]">
-                    {c.name}
-                  </h3>
-                  <p className="mt-1 text-sm text-foreground-muted">{c.desc}</p>
-                  <p className="tabular-price mt-4 text-sm font-semibold">
-                    From {formatPhp(c.fromPhp)}
-                  </p>
-                </Link>
-              ))}
+              {CATEGORIES.map((c, idx) => {
+                const Icon =
+                  c.slug === "apple"
+                    ? Smartphone
+                    : c.slug === "dji"
+                    ? Camera
+                    : c.slug === "fitness"
+                    ? Activity
+                    : Headphones;
+                const glowToken =
+                  c.zone === "dji"
+                    ? "var(--aqua)"
+                    : c.zone === "fitness"
+                    ? "var(--lime)"
+                    : c.zone === "apple"
+                    ? "var(--violet)"
+                    : "var(--violet-soft)";
+                const spanClass =
+                  idx === 0
+                    ? "sm:col-span-2 lg:col-span-2 lg:row-span-2"
+                    : idx === 1
+                    ? "sm:col-span-2 lg:col-span-2"
+                    : "";
+
+                return (
+                  <Link
+                    key={c.slug}
+                    href={`/shop?category=${c.slug}`}
+                    onClick={() => setZone(c.zone)}
+                    className={`group relative flex flex-col justify-between overflow-hidden rounded-card border border-border bg-surface-2 p-6 shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-[var(--accent)] hover:shadow-orbit ${spanClass}`}
+                  >
+                    <div
+                      className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full opacity-15 blur-2xl transition-opacity duration-300 group-hover:opacity-30"
+                      style={{ background: glowToken }}
+                    />
+
+                    <div>
+                      <div className="flex items-center justify-between gap-3">
+                        <Badge variant={c.zone === "dji" ? "aqua" : c.zone === "fitness" ? "lime" : "violet"}>
+                          {c.count} items
+                        </Badge>
+                        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface transition-colors group-hover:border-[var(--accent)]">
+                          <Icon className="h-4 w-4 text-[var(--accent)]" />
+                        </span>
+                      </div>
+
+                      <h3 className={`mt-5 font-heading font-bold group-hover:text-[var(--accent)] ${idx === 0 ? "text-2xl sm:text-3xl" : "text-xl"}`}>
+                        {c.name}
+                      </h3>
+                      <p className="mt-1.5 max-w-sm text-sm text-foreground-muted">{c.desc}</p>
+                    </div>
+
+                    <div className="mt-6 flex items-center justify-between border-t border-border pt-4">
+                      <span className="tabular-price text-sm font-semibold">
+                        From {formatPhp(c.fromPhp)}
+                      </span>
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface text-foreground-muted transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--accent)]">
+                        <ArrowUpRight className="h-4 w-4" />
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           </section>
       </>
@@ -112,11 +154,11 @@ export default function HomePage() {
           <section className="border-y border-border bg-surface-2/60 py-6">
             <div className="mx-auto grid max-w-7xl grid-cols-2 gap-4 px-4 sm:grid-cols-3 lg:grid-cols-5 lg:px-8">
               {[
-                { icon: ShieldCheck, title: "Store Warranty", sub: "Clear terms in Admin" },
-                { icon: Lock, title: "Verified Checkout", sub: "GCash, Maya, QR Ph, Cards" },
+                { icon: ShieldCheck, title: "Store Warranty", sub: "Warranty claims supported" },
+                { icon: Lock, title: "Secure Checkout", sub: "Cash on Delivery & Bank Transfer" },
                 { icon: Truck, title: "Nationwide Delivery", sub: "J&T, LBC, Ninja Van, Lalamove" },
-                { icon: CreditCard, title: "Easy Installments", sub: "Card & BNPL options" },
-                { icon: Headphones, title: "PH Support", sub: "Messenger, Viber & WhatsApp" },
+                { icon: CreditCard, title: "Order Tracking", sub: "Track any order online" },
+                { icon: Headphones, title: "Local Support", sub: "Based in the Philippines" },
               ].map((item) => {
                 const Icon = item.icon;
                 return (

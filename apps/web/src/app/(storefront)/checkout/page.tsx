@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ShieldCheck, Upload, AlertTriangle, Loader2 } from "lucide-react";
 import { useStore } from "@/components/providers/store-provider";
-import { PSGC_REGIONS } from "@/lib/psgc";
+import { PSGC_REGIONS, getLocalCities, getLocalBarangays, getProvinceEta } from "@/lib/psgc";
 import { isValidPhMobile, normalizePhMobile } from "@/lib/phone";
 import { formatPhp } from "@/lib/currency";
 import { apiFetch, messageOf } from "@/lib/api";
@@ -72,6 +72,8 @@ export default function CheckoutPage() {
   const [provinceCode, setProvinceCode] = useState(PSGC_REGIONS[0].provinces[0].code);
   const [cityCode, setCityCode] = useState(PSGC_REGIONS[0].provinces[0].cities[0].code);
   const [barangayCode, setBarangayCode] = useState(PSGC_REGIONS[0].provinces[0].cities[0].barangays[0].code);
+  const [manualCity, setManualCity] = useState("");
+  const [manualBarangay, setManualBarangay] = useState("");
   const [street, setStreet] = useState("");
   const [landmark, setLandmark] = useState("");
   const [zipCode, setZipCode] = useState(PSGC_REGIONS[0].provinces[0].cities[0].zipCode);
@@ -90,8 +92,18 @@ export default function CheckoutPage() {
 
   const region = PSGC_REGIONS.find((r) => r.code === regionCode) || PSGC_REGIONS[0];
   const province = region.provinces.find((p) => p.code === provinceCode) || region.provinces[0];
-  const city = province.cities.find((c) => c.code === cityCode) || province.cities[0];
-  const barangay = city.barangays.find((b) => b.code === barangayCode) || city.barangays[0];
+
+  const cities = useMemo(
+    () => getLocalCities(region.code, province.code, province.name),
+    [region.code, province.code, province.name]
+  );
+  const city = cities.find((c) => c.code === cityCode) || cities[0];
+
+  const barangays = useMemo(
+    () => getLocalBarangays(region.code, province.code, city?.name ?? "", city?.barangays ?? []),
+    [region.code, province.code, city]
+  );
+  const barangay = barangays.find((b) => b.code === barangayCode) || barangays[0];
 
   const items = useMemo(() => cart.map((c) => ({ variantId: c.variantId, quantity: c.quantity })), [cart]);
   const coupon = useDebounced(couponInput.trim().toUpperCase(), 500);
@@ -107,10 +119,10 @@ export default function CheckoutPage() {
       regionName: region.name,
       provinceCode: province.code,
       provinceName: province.name,
-      cityMunCode: city.code,
-      cityMunName: city.name,
-      barangayCode: barangay.code,
-      barangayName: barangay.name,
+      cityMunCode: city?.code ?? "MANUAL",
+      cityMunName: city?.name ?? (manualCity.trim() || (forQuote ? "-" : "")),
+      barangayCode: barangay?.code ?? "MANUAL",
+      barangayName: barangay?.name ?? (manualBarangay.trim() || (forQuote ? "-" : "")),
       streetAddress: street || (forQuote ? "-" : street),
       landmark: landmark || null,
       zipCode: zipCode || (forQuote ? "-" : zipCode),
@@ -226,7 +238,12 @@ export default function CheckoutPage() {
           </Card>
 
           <Card className="p-6">
-            <h2 className="font-heading text-lg font-bold">2. Delivery Address</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-heading text-lg font-bold">2. Delivery Address (All Philippines)</h2>
+              <span className="text-xs font-medium text-[var(--accent)]">
+                ETA to {province.name}: {getProvinceEta(province.name)}
+              </span>
+            </div>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Recipient full name" className="sm:col-span-2">
                 <Input required autoComplete="name" maxLength={120} value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Juan Dela Cruz" />
@@ -237,12 +254,11 @@ export default function CheckoutPage() {
                   onChange={(e) => {
                     const nextReg = PSGC_REGIONS.find((r) => r.code === e.target.value)!;
                     const nextProv = nextReg.provinces[0];
-                    const nextCity = nextProv.cities[0];
                     setRegionCode(nextReg.code);
                     setProvinceCode(nextProv.code);
-                    setCityCode(nextCity.code);
-                    setBarangayCode(nextCity.barangays[0].code);
-                    setZipCode(nextCity.zipCode);
+                    setCityCode(nextProv.cities[0]?.code ?? "");
+                    setBarangayCode(nextProv.cities[0]?.barangays[0]?.code ?? "");
+                    setZipCode(nextProv.cities[0]?.zipCode ?? "");
                   }}
                 >
                   {PSGC_REGIONS.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
@@ -253,36 +269,55 @@ export default function CheckoutPage() {
                   value={province.code}
                   onChange={(e) => {
                     const nextProv = region.provinces.find((p) => p.code === e.target.value)!;
-                    const nextCity = nextProv.cities[0];
                     setProvinceCode(nextProv.code);
-                    setCityCode(nextCity.code);
-                    setBarangayCode(nextCity.barangays[0].code);
-                    setZipCode(nextCity.zipCode);
+                    setCityCode(nextProv.cities[0]?.code ?? "");
+                    setBarangayCode(nextProv.cities[0]?.barangays[0]?.code ?? "");
+                    setZipCode(nextProv.cities[0]?.zipCode ?? "");
                   }}
                 >
                   {region.provinces.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
                 </Select>
               </Field>
               <Field label="City / Municipality">
-                <Select
-                  value={city.code}
-                  onChange={(e) => {
-                    const nextCity = province.cities.find((c) => c.code === e.target.value)!;
-                    setCityCode(nextCity.code);
-                    setBarangayCode(nextCity.barangays[0].code);
-                    setZipCode(nextCity.zipCode);
-                  }}
-                >
-                  {province.cities.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-                </Select>
+                {cities.length > 0 ? (
+                  <Select
+                    value={city?.code ?? ""}
+                    onChange={(e) => {
+                      const nextCity = cities.find((c) => c.code === e.target.value);
+                      if (nextCity) {
+                        setCityCode(nextCity.code);
+                        setBarangayCode(nextCity.barangays[0]?.code ?? "");
+                        if (nextCity.zipCode) setZipCode(nextCity.zipCode);
+                      }
+                    }}
+                  >
+                    {cities.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                  </Select>
+                ) : (
+                  <Input
+                    required
+                    value={manualCity}
+                    onChange={(e) => setManualCity(e.target.value)}
+                    placeholder="Enter City / Municipality"
+                  />
+                )}
               </Field>
               <Field label="Barangay">
-                <Select value={barangay.code} onChange={(e) => setBarangayCode(e.target.value)}>
-                  {city.barangays.map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
-                </Select>
+                {barangays.length > 0 ? (
+                  <Select value={barangay?.code ?? ""} onChange={(e) => setBarangayCode(e.target.value)}>
+                    {barangays.map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
+                  </Select>
+                ) : (
+                  <Input
+                    required
+                    value={manualBarangay}
+                    onChange={(e) => setManualBarangay(e.target.value)}
+                    placeholder="Enter Barangay"
+                  />
+                )}
               </Field>
               <Field label="Street / Unit / Building" className="sm:col-span-2">
-                <Input required autoComplete="street-address" maxLength={300} value={street} onChange={(e) => setStreet(e.target.value)} placeholder="123 Orbit Ave, Unit 4B" />
+                <Input required autoComplete="street-address" maxLength={300} value={street} onChange={(e) => setStreet(e.target.value)} placeholder="123 Rizal St, Unit 4B" />
               </Field>
               <Field label="Landmark (optional)">
                 <Input maxLength={200} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Near Ayala Mall / Gate 2" />
@@ -365,17 +400,17 @@ export default function CheckoutPage() {
             <div className="mt-4 space-y-2.5 text-sm">
               {(quote.data?.items ?? []).length > 0
                 ? quote.data!.items.map((item) => (
-                    <div key={item.variantId} className="flex justify-between gap-3">
-                      <span className="text-foreground-muted">{item.productName} · {item.variantTitle} ({item.quantity}×)</span>
-                      <span className="tabular-price font-medium">{formatPhp(item.lineTotalPhp)}</span>
-                    </div>
-                  ))
+                  <div key={item.variantId} className="flex justify-between gap-3">
+                    <span className="text-foreground-muted">{item.productName} · {item.variantTitle} ({item.quantity}×)</span>
+                    <span className="tabular-price font-medium">{formatPhp(item.lineTotalPhp)}</span>
+                  </div>
+                ))
                 : cart.map((item) => (
-                    <div key={item.variantId} className="flex justify-between gap-3">
-                      <span className="text-foreground-muted">{item.name} ({item.quantity}×)</span>
-                      <span className="tabular-price font-medium">{formatPhp(item.pricePhp * item.quantity)}</span>
-                    </div>
-                  ))}
+                  <div key={item.variantId} className="flex justify-between gap-3">
+                    <span className="text-foreground-muted">{item.name} ({item.quantity}×)</span>
+                    <span className="tabular-price font-medium">{formatPhp(item.pricePhp * item.quantity)}</span>
+                  </div>
+                ))}
             </div>
 
             <Field label="Promo code" className="mt-4">

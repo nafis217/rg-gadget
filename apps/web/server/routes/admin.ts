@@ -130,7 +130,11 @@ adminRoutes.get("/products", requireRoles(ROLES.catalog), async (c) => {
 
 /** Optional product photo: empty clears it; otherwise an https URL. */
 const isImageUrl = (v: unknown) =>
-  v == null || (typeof v === "string" && (v.trim() === "" || (/^https:\/\/[^\s"'<>]+$/.test(v.trim()) && v.trim().length <= 500)));
+  v == null ||
+  (typeof v === "string" &&
+    (v.trim() === "" ||
+      /^\/products\/[a-z0-9-]+\.(png|jpe?g|webp)$/.test(v.trim()) ||
+      (/^https:\/\/[^\s"'<>]+$/.test(v.trim()) && v.trim().length <= 500)));
 
 function variantError(v: Record<string, unknown>): string | null {
   if (!isText(v.sku, 64)) return "SKU is required (max 64 characters).";
@@ -150,7 +154,7 @@ adminRoutes.post("/products", requireRoles(ROLES.catalog), async (c) => {
   const v = (b.variant ?? {}) as Record<string, unknown>;
   if (!isText(b.name, 160)) return bad(c, "Product name is required (max 160 characters).");
   if (!isOptText(b.tagline, 200) || !isOptText(b.description, 4000)) return bad(c, "Tagline (200) or description (4000) is too long.");
-  if (!isImageUrl(b.imageUrl)) return bad(c, "Image URL must be an https:// link (max 500 characters).");
+  if (!isImageUrl(b.imageUrl)) return bad(c, "Image must be an https:// link (max 500 characters) or a /products/ photo path.");
   if (!CONDITIONS.includes(String(b.condition))) return bad(c, "Unknown condition.");
   if (!PUBLISH_STATUSES.includes(String(b.publishStatus))) return bad(c, "Unknown publish status.");
   const vErr = variantError(v);
@@ -192,7 +196,7 @@ adminRoutes.patch("/products/:id", requireRoles(ROLES.catalog), async (c) => {
   if (!isOptText(b.tagline, 200) || !isOptText(b.description, 4000) || !isOptText(b.preOrderEta, 120)) return bad(c, "A text field is too long.");
   if (b.publishStatus != null && !PUBLISH_STATUSES.includes(String(b.publishStatus))) return bad(c, "Unknown publish status.");
   if (b.condition != null && !CONDITIONS.includes(String(b.condition))) return bad(c, "Unknown condition.");
-  if (!isImageUrl(b.imageUrl)) return bad(c, "Image URL must be an https:// link (max 500 characters).");
+  if (!isImageUrl(b.imageUrl)) return bad(c, "Image must be an https:// link (max 500 characters) or a /products/ photo path.");
 
   const sets: string[] = [];
   const vals: unknown[] = [];

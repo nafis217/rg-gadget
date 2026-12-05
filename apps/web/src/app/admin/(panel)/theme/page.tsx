@@ -15,7 +15,8 @@ import { PageHeader, QueryState, useAdminMutation } from "@/components/admin/adm
 const THEME_KEY = ["admin", "theme"];
 
 const PRESETS = [
-  { id: "default", name: "Default ORBIT", violet: "#5B3DF5", aqua: "#2EE6C5", amber: "#FFB020" },
+  { id: "mono", name: "Monochrome (Default)", violet: "#0A0A0A", aqua: "#E5E5E5", amber: "#F5A524" },
+  { id: "default", name: "Violet", violet: "#5B3DF5", aqua: "#2EE6C5", amber: "#FFB020" },
   { id: "ber", name: "Christmas (Ber Months)", violet: "#0F7A55", aqua: "#2EE6C5", amber: "#FFB020" },
   { id: "1111", name: "11.11 Mega Orbit", violet: "#5B3DF5", aqua: "#2EE6C5", amber: "#FFB020" },
   { id: "1212", name: "12.12 Finale", violet: "#C8243C", aqua: "#2EE6C5", amber: "#FFB020" },
@@ -36,8 +37,8 @@ export default function AdminThemeStudioPage() {
 
 function ThemeEditor({ versions }: { versions: ThemeVersion[] }) {
   const live = versions.find((v) => v.status === "Published") ?? versions[0];
-  const [presetId, setPresetId] = useState(live?.presetKey ?? "default");
-  const [violet, setViolet] = useState(live?.violet ?? "#5B3DF5");
+  const [presetId, setPresetId] = useState(live?.presetKey ?? "mono");
+  const [violet, setViolet] = useState(live?.violet ?? "#0A0A0A");
   const [intensity, setIntensity] = useState(live?.animationIntensity ?? "Full");
   const invalidate = [THEME_KEY, ["storefront-config"]];
 
@@ -46,7 +47,7 @@ function ThemeEditor({ versions }: { versions: ThemeVersion[] }) {
     document.documentElement.style.setProperty("--violet", violet);
   }, [violet]);
   useEffect(() => {
-    const published = live?.violet ?? "#5B3DF5";
+    const published = live?.violet ?? "#0A0A0A";
     return () => document.documentElement.style.setProperty("--violet", published);
   }, [live?.violet]);
 

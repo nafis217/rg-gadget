@@ -85,7 +85,7 @@ export const FAQS = [
   },
   {
     q: "What payment methods do you accept in the Philippines?",
-    a: "We accept GCash, Maya, QR Ph, credit/debit cards, card installments, BillEase/Home Credit (where enabled), Bank Transfer with proof upload, and Cash on Delivery (COD) up to the admin-configured limit.",
+    a: "We accept Cash on Delivery (COD) up to the store limit, and Bank Transfer with a receipt upload at checkout.",
   },
   {
     q: "How fast is delivery across the Philippines?",

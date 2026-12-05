@@ -90,12 +90,6 @@ function ProductDetail({ product }: { product: Product }) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
 
-      {/* Variant Backdrop Glow */}
-      <div
-        className="pointer-events-none absolute left-1/2 top-24 h-[460px] w-[460px] -translate-x-1/2 rounded-full opacity-20 blur-3xl transition-colors duration-500"
-        style={{ background: variant.backdropHex }}
-      />
-
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="mb-6 text-xs text-foreground-muted">
           <Link href="/shop" className="hover:underline">Shop</Link> /{" "}
@@ -196,7 +190,7 @@ function ProductDetail({ product }: { product: Product }) {
                 disabled={!canBuy}
                 onClick={() => addToCart(product, variant)}
               >
-                {product.isPreOrder ? "Pre-Order Now" : canBuy ? "Add to Orbit Cart" : "Out of Stock"}
+                {product.isPreOrder ? "Pre-Order Now" : canBuy ? "Add to Cart" : "Out of Stock"}
               </Button>
             </div>
 
@@ -274,7 +268,9 @@ function ProductDetail({ product }: { product: Product }) {
         </div>
 
         {/* What's in the box & Specs */}
+        {(product.whatsInTheBox.length > 0 || product.specs.length > 0) && (
         <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-2">
+          {product.whatsInTheBox.length > 0 && (
           <div className="rounded-card border border-border bg-surface-2 p-6">
             <h2 className="flex items-center gap-2 font-heading text-xl font-bold">
               <Package className="h-5 w-5 text-[var(--accent)]" /> What&apos;s in the Box
@@ -288,6 +284,9 @@ function ProductDetail({ product }: { product: Product }) {
             </ul>
           </div>
 
+          )}
+
+          {product.specs.length > 0 && (
           <div className="rounded-card border border-border bg-surface-2 p-6">
             <h2 className="font-heading text-xl font-bold">Technical Specifications</h2>
             <dl className="mt-4 divide-y divide-border text-sm">
@@ -299,7 +298,9 @@ function ProductDetail({ product }: { product: Product }) {
               ))}
             </dl>
           </div>
+          )}
         </div>
+        )}
       </div>
     </div>
   );
