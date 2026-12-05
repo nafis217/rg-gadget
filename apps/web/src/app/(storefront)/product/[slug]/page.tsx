@@ -1,10 +1,13 @@
 "use client";
 
 import React, { use, useEffect, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ExternalLink, Check, Bell, Truck, Package, ShieldAlert } from "lucide-react";
+import { ExternalLink, Check, Bell, Truck, Package, ShieldAlert, Loader2 } from "lucide-react";
 import { useStore } from "@/components/providers/store-provider";
+import { apiFetch, messageOf } from "@/lib/api";
+import type { Product } from "@/lib/catalog-data";
 import { useTheme } from "@/components/providers/theme-provider";
 import { formatPhp, formatInstallment } from "@/lib/currency";
 import { PSGC_REGIONS, getProvinceEta } from "@/lib/psgc";
@@ -15,19 +18,41 @@ import { ProductVisual } from "@/components/orbit/product-visual";
 
 export default function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
-  const { products, addToCart } = useStore();
+  const { products, catalogStatus, reloadCatalog } = useStore();
+  const product = products.find((p) => p.slug === slug);
+
+  if (!product) {
+    // Only a loaded catalog can prove the product doesn't exist.
+    if (catalogStatus === "ready") notFound();
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-24 text-center text-sm text-foreground-muted" role="status">
+        {catalogStatus === "error" ? (
+          <>
+            We couldn&apos;t load this product. <Button size="sm" variant="secondary" onClick={reloadCatalog}>Try again</Button>
+          </>
+        ) : (
+          <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Loading product…</span>
+        )}
+      </div>
+    );
+  }
+  return <ProductDetail key={product.id} product={product} />;
+}
+
+function ProductDetail({ product }: { product: Product }) {
+  const { addToCart } = useStore();
   const { setZone } = useTheme();
 
-  const product = products.find((p) => p.slug === slug);
-  if (!product) notFound();
-
-  const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0].id);
+  const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id);
   const [months, setMonths] = useState(12);
   const [selectedProvince, setSelectedProvince] = useState("Metro Manila");
   const [notifyEmail, setNotifyEmail] = useState("");
-  const [notifySaved, setNotifySaved] = useState(false);
+  const notify = useMutation({
+    mutationFn: (variantId: string) => apiFetch("/catalog/back-in-stock", { body: { variantId, email: notifyEmail.trim() } }),
+  });
 
   const variant = product.variants.find((v) => v.id === selectedVariantId) || product.variants[0];
+  const canBuy = product.isPreOrder || variant.stock > 0;
 
   useEffect(() => {
     setZone(product.zoneTheme);
@@ -159,36 +184,42 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                 variant="primary"
                 size="lg"
                 className="flex-1"
+                disabled={!canBuy}
                 onClick={() => addToCart(product, variant)}
               >
-                {product.isPreOrder ? "Pre-Order Now" : "Add to Orbit Cart"}
+                {product.isPreOrder ? "Pre-Order Now" : canBuy ? "Add to Orbit Cart" : "Out of Stock"}
               </Button>
             </div>
 
             {variant.stock === 0 && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setNotifySaved(true);
-                }}
-                className="mt-4 flex gap-2 rounded-card border border-border bg-surface-2 p-3"
-              >
-                <Input
-                  type="email"
-                  required
-                  value={notifyEmail}
-                  onChange={(e) => setNotifyEmail(e.target.value)}
-                  placeholder="Email for restock / pre-order alert"
-                />
-                <Button type="submit" variant="secondary" size="sm">
-                  <Bell className="h-4 w-4" /> Notify Me
-                </Button>
-              </form>
-            )}
-            {notifySaved && (
-              <p className="mt-2 text-xs font-medium text-success">
-                We will email you when {variant.title} is ready to ship.
-              </p>
+              notify.isSuccess && notify.variables === variant.id ? (
+                <p role="status" className="mt-4 text-xs font-medium text-success">
+                  We will email {notifyEmail} when {variant.title} is back in stock.
+                </p>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    notify.mutate(variant.id);
+                  }}
+                  className="mt-4 rounded-card border border-border bg-surface-2 p-3"
+                >
+                  <div className="flex gap-2">
+                    <Input
+                      type="email"
+                      required
+                      aria-label="Email for restock alert"
+                      value={notifyEmail}
+                      onChange={(e) => setNotifyEmail(e.target.value)}
+                      placeholder="Email for restock alert"
+                    />
+                    <Button type="submit" variant="secondary" size="sm" disabled={notify.isPending}>
+                      <Bell className="h-4 w-4" /> Notify Me
+                    </Button>
+                  </div>
+                  {notify.error && <p role="alert" className="mt-2 text-xs text-danger">{messageOf(notify.error)}</p>}
+                </form>
+              )
             )}
 
             {/* Delivery Estimate by Province */}

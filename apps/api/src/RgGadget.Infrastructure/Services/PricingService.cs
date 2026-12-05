@@ -1,13 +1,16 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using RgGadget.Application.DTOs;
 using RgGadget.Application.Interfaces;
+using RgGadget.Domain;
 using RgGadget.Infrastructure.Persistence;
 
 namespace RgGadget.Infrastructure.Services;
 
 public class PricingService : IPricingService
 {
+    public const int MaxLines = 30;
+    public const int MaxQuantityPerLine = 20;
+
     private readonly RgGadgetDbContext _db;
 
     public PricingService(RgGadgetDbContext db) => _db = db;
@@ -22,6 +25,8 @@ public class PricingService : IPricingService
         var reqItems = items.Where(i => i.Quantity > 0).ToList();
         if (reqItems.Count == 0)
             throw new InvalidOperationException("Cart cannot be empty.");
+        if (reqItems.Count > MaxLines || reqItems.Any(i => i.Quantity > MaxQuantityPerLine))
+            throw new InvalidOperationException($"Orders are limited to {MaxLines} lines of up to {MaxQuantityPerLine} units each.");
 
         var variantIds = reqItems.Select(i => i.VariantId).Distinct().ToList();
         var variants = await _db.ProductVariants
@@ -89,7 +94,7 @@ public class PricingService : IPricingService
             }
         }
 
-        var freeThreshold = await GetDecimalSettingAsync("Shipping.FreeThresholdPhp", 5000m, ct);
+        var freeThreshold = await StoreSettingsReader.GetAmountAsync(_db, StoreSettingKeys.FreeShippingThresholdPhp, 5000m, ct);
         decimal shippingFee = courierMethod switch
         {
             "StorePickup" => 0m,
@@ -111,19 +116,4 @@ public class PricingService : IPricingService
             appliedCoupon
         );
     }
-
-    private async Task<decimal> GetDecimalSettingAsync(string key, decimal fallback, CancellationToken ct)
-    {
-        var setting = await _db.StoreSettings.FirstOrDefaultAsync(s => s.Key == key, ct);
-        if (setting == null) return fallback;
-        try
-        {
-            using var doc = JsonDocument.Parse(setting.ValueJson);
-            if (doc.RootElement.TryGetProperty("amount", out var el) && el.TryGetDecimal(out var val))
-                return val;
-        }
-        catch { /* fallback */ }
-        return fallback;
-    }
 }
-

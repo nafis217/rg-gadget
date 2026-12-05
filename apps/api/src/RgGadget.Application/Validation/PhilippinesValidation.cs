@@ -10,7 +10,8 @@ public static partial class PhilippinesValidation
     public static bool IsValidMobile(string? mobile)
     {
         if (string.IsNullOrWhiteSpace(mobile)) return false;
-        return MobileRegex().IsMatch(mobile.Trim());
+        // Accept the common local forms (0917 555 0199, 639175550199) by validating the normalised number.
+        return MobileRegex().IsMatch(NormalizeMobile(mobile));
     }
 
     public static string NormalizeMobile(string mobile)

@@ -62,6 +62,13 @@ public class LocalFileStorageService : IFileStorageService
         return $"/uploads/{storedName}";
     }
 
+    public Stream? OpenRead(string fileUrl)
+    {
+        // GetFileName strips any directory components, so "../" cannot escape the storage folder.
+        var fullPath = Path.Combine(_basePath, Path.GetFileName(fileUrl));
+        return File.Exists(fullPath) ? File.OpenRead(fullPath) : null;
+    }
+
     public Task DeleteAsync(string fileUrl, CancellationToken ct = default)
     {
         var fileName = Path.GetFileName(fileUrl);

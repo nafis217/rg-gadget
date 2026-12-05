@@ -4,12 +4,14 @@ import React from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { useStore } from "@/components/providers/store-provider";
+import { CatalogStatus, useCatalogPending } from "@/components/storefront/catalog-status";
 import { formatPhp } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
 export default function ComparePage() {
   const { products, compareIds, toggleCompare, addToCart } = useStore();
+  const pending = useCatalogPending();
   const items = products.filter((p) => compareIds.includes(p.id));
 
   return (
@@ -24,7 +26,9 @@ export default function ComparePage() {
         </Link>
       </div>
 
-      {items.length === 0 ? (
+      {pending ? (
+        <CatalogStatus />
+      ) : items.length === 0 ? (
         <Card className="mt-8 p-10 text-center">
           <p className="font-heading text-lg font-semibold">No gadgets selected for comparison.</p>
           <p className="mt-1 text-sm text-foreground-muted">Click the compare icon on any product in the shop.</p>

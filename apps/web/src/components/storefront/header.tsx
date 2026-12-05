@@ -12,7 +12,7 @@ import { CATEGORIES } from "@/lib/catalog-data";
 import { formatPhp } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 
-const ANNOUNCEMENTS = [
+const DEFAULT_ANNOUNCEMENTS = [
   "Free nationwide shipping on orders ₱5,000+ · Sulit deals daily!",
   "GCash, Maya, QR Ph, Cards & COD (up to ₱25,000) accepted",
   "Same-day Lalamove / Grab delivery available in Metro Manila",
@@ -20,7 +20,8 @@ const ANNOUNCEMENTS = [
 
 export function StorefrontHeader() {
   const { mode, toggleMode, setZone } = useTheme();
-  const { cartCount, setCartOpen, wishlist, compareIds, products } = useStore();
+  const { cartCount, setCartOpen, wishlist, compareIds, products, announcements: liveAnnouncements } = useStore();
+  const announcements = liveAnnouncements.length > 0 ? liveAnnouncements : DEFAULT_ANNOUNCEMENTS;
   const [scrolled, setScrolled] = useState(false);
   const [tickerIdx, setTickerIdx] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -34,7 +35,7 @@ export function StorefrontHeader() {
   }, []);
 
   useEffect(() => {
-    const id = window.setInterval(() => setTickerIdx((i) => (i + 1) % ANNOUNCEMENTS.length), 4500);
+    const id = window.setInterval(() => setTickerIdx((i) => i + 1), 4500);
     return () => window.clearInterval(id);
   }, []);
 
@@ -53,7 +54,7 @@ export function StorefrontHeader() {
       <div className="bg-ink px-4 py-1.5 text-center text-xs font-medium text-white">
         <span className="inline-flex items-center gap-2">
           <span className="h-1.5 w-1.5 rounded-full bg-aqua" />
-          {ANNOUNCEMENTS[tickerIdx]}
+          {announcements[tickerIdx % announcements.length]}
         </span>
       </div>
 

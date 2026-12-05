@@ -13,6 +13,8 @@ describe("Philippine E-Commerce Utilities", () => {
     expect(isValidPhMobile("+63 917 555 0199")).toBe(true);
     expect(isValidPhMobile("+639175550199")).toBe(true);
     expect(isValidPhMobile("08175550199")).toBe(false);
+    expect(isValidPhMobile("0917 555 0199")).toBe(true);
+    expect(isValidPhMobile("12345")).toBe(false);
     expect(normalizePhMobile("09175550199")).toBe("+63 917 555 0199");
   });
 

@@ -4,20 +4,25 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowRight, Sparkles } from "lucide-react";
-import { HERO_ORBIT_PRODUCTS } from "@/lib/catalog-data";
 import { formatPhp, formatInstallment } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ProductVisual } from "@/components/orbit/product-visual";
 import { useStore } from "@/components/providers/store-provider";
 
+const HERO_COUNT = 4;
+
 export function OrbitHero() {
   const [activeIndex, setActiveIndex] = useState(0);
-  const { addToCart } = useStore();
+  const { addToCart, products, catalogStatus } = useStore();
 
-  const activeProduct = HERO_ORBIT_PRODUCTS[activeIndex];
+  // The newest published products orbit the hero.
+  const heroProducts = products.slice(0, HERO_COUNT);
+  if (heroProducts.length === 0) return <HeroPlaceholder loading={catalogStatus === "loading"} />;
+
+  const activeProduct = heroProducts[Math.min(activeIndex, heroProducts.length - 1)];
   const activeVariant = activeProduct.variants[0];
-  const satellites = HERO_ORBIT_PRODUCTS.filter((_, idx) => idx !== activeIndex);
+  const satellites = heroProducts.filter((p) => p.id !== activeProduct.id);
 
   return (
     <section className="relative overflow-hidden py-12 sm:py-16 lg:py-20">
@@ -113,7 +118,7 @@ export function OrbitHero() {
               const radiusPct = 48;
               const left = `${50 + radiusPct * Math.cos(rad)}%`;
               const top = `${50 + radiusPct * Math.sin(rad)}%`;
-              const origIndex = HERO_ORBIT_PRODUCTS.findIndex((p) => p.id === sat.id);
+              const origIndex = heroProducts.findIndex((p) => p.id === sat.id);
 
               return (
                 <button
@@ -139,3 +144,30 @@ export function OrbitHero() {
   );
 }
 
+function HeroPlaceholder({ loading }: { loading: boolean }) {
+  return (
+    <section className="relative overflow-hidden py-12 sm:py-16 lg:py-20" aria-busy={loading}>
+      <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+        <div className="lg:col-span-6">
+          <Badge variant="violet" className="mb-4">
+            <Sparkles className="h-3.5 w-3.5" /> Your tech, in orbit.
+          </Badge>
+          <h1 className="font-heading text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+            Gadgets, delivered nationwide.
+          </h1>
+          <p className="mt-4 max-w-xl text-base text-foreground-muted sm:text-lg">
+            {loading ? "Loading today's featured gadgets…" : "New arrivals are on their way. Browse the shop in the meantime."}
+          </p>
+          <Link href="/shop" className="mt-8 inline-block">
+            <Button variant="primary" size="lg">
+              Browse the Shop <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
+        </div>
+        <div className="relative flex items-center justify-center lg:col-span-6">
+          <div className={`orbit-border h-[320px] w-[320px] rounded-full opacity-60 sm:h-[400px] sm:w-[400px] ${loading ? "animate-pulse" : ""}`} />
+        </div>
+      </div>
+    </section>
+  );
+}

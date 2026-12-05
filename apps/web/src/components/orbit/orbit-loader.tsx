@@ -16,10 +16,14 @@ export function OrbitLoader() {
     const seen = window.sessionStorage.getItem(FIRST_VISIT_KEY);
     if (reduced || seen) return;
 
-    setVisible(true);
     window.sessionStorage.setItem(FIRST_VISIT_KEY, "1");
-    const timer = window.setTimeout(() => setVisible(false), 1050);
-    return () => window.clearTimeout(timer);
+    // Updates happen in timer callbacks (not synchronously in the effect) to avoid a cascading render.
+    const show = window.setTimeout(() => setVisible(true), 0);
+    const hide = window.setTimeout(() => setVisible(false), 1050);
+    return () => {
+      window.clearTimeout(show);
+      window.clearTimeout(hide);
+    };
   }, []);
 
   return (

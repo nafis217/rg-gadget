@@ -7,6 +7,8 @@ public interface IFileStorageService
 {
     Task<string> UploadAsync(Stream content, string fileName, string contentType, CancellationToken ct = default);
     Task DeleteAsync(string fileUrl, CancellationToken ct = default);
+    /// <summary>Opens a previously uploaded file by its URL, or returns null if it does not exist.</summary>
+    Stream? OpenRead(string fileUrl);
 }
 
 public interface IPaymentGateway
@@ -50,5 +52,7 @@ public interface ICheckoutService
 {
     Task<CheckoutResponse> PlaceOrderAsync(CheckoutRequest request, Guid? userId, CancellationToken ct = default);
     Task<bool> ProcessWebhookAsync(string gateway, string rawBody, string? signatureHeader, CancellationToken ct = default);
+    Task<bool> ConfirmPaymentAsync(Payment payment, string note, Guid? actorUserId, CancellationToken ct = default);
+    Task ReleaseReservationsAsync(Guid orderId, CancellationToken ct = default);
 }
 

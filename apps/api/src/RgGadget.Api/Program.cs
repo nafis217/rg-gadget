@@ -2,6 +2,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Hangfire;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -45,14 +46,16 @@ if (!string.IsNullOrWhiteSpace(connStr) && !builder.Configuration.GetValue<bool>
 }
 else
 {
-    builder.Services.AddDbContext<RgGadgetDbContext>(opt => opt.UseInMemoryDatabase("RgGadgetDevDb"));
+    builder.Services.AddDbContext<RgGadgetDbContext>(opt => opt.UseInMemoryDatabase(builder.Configuration["InMemoryDbName"] ?? "RgGadgetDevDb"));
 }
 
 // Application & Infrastructure Services
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<ITotpService, TotpService>();
 builder.Services.AddScoped<IAuditService, AuditService>();
-builder.Services.AddScoped<IFileStorageService>(_ => new LocalFileStorageService());
+var storagePath = builder.Configuration["Storage:LocalPath"];
+builder.Services.AddScoped<IFileStorageService>(_ => new LocalFileStorageService(
+    string.IsNullOrWhiteSpace(storagePath) ? null : Path.GetFullPath(storagePath)));
 builder.Services.AddScoped<IPricingService, PricingService>();
 builder.Services.AddScoped<ICheckoutService, CheckoutService>();
 builder.Services.AddScoped<StockReservationCleanupJob>();
@@ -103,6 +106,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("ManageSupport", p => p.RequireRole(RoleNames.SuperAdmin, RoleNames.Manager, RoleNames.Support));
     options.AddPolicy("ManageMarketing", p => p.RequireRole(RoleNames.SuperAdmin, RoleNames.Manager, RoleNames.Marketing));
     options.AddPolicy("ManageSettings", p => p.RequireRole(RoleNames.SuperAdmin, RoleNames.Manager));
+    options.AddPolicy("ManageStaff", p => p.RequireRole(RoleNames.SuperAdmin));
 });
 
 // Rate Limiting: partitioned per client IP (a single shared bucket let one client lock out everyone).
@@ -115,9 +119,13 @@ static RateLimitPartition<string> PerIp(HttpContext ctx, int permitsPerMinute) =
 builder.Services.AddRateLimiter(options =>
 {
     // Baseline for every request; stricter named policies below stack on top via [EnableRateLimiting].
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => PerIp(ctx, 120));
-    options.AddPolicy("sensitive", ctx => PerIp(ctx, 30)); // checkout, spin wheel, privacy requests
-    options.AddPolicy("auth", ctx => PerIp(ctx, 10));      // login / register / refresh / 2FA brute force
+    var limits = builder.Configuration.GetSection("RateLimits");
+    var globalPermits = limits.GetValue("Global", 120);
+    var sensitivePermits = limits.GetValue("Sensitive", 30);
+    var authPermits = limits.GetValue("Auth", 10);
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => PerIp(ctx, globalPermits));
+    options.AddPolicy("sensitive", ctx => PerIp(ctx, sensitivePermits)); // checkout, spin wheel, privacy requests
+    options.AddPolicy("auth", ctx => PerIp(ctx, authPermits));      // login / register / refresh / 2FA brute force
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
@@ -125,8 +133,10 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("WebApp", policy =>
     {
-        var origin = builder.Configuration["NEXT_PUBLIC_APP_URL"] ?? "http://localhost:3000";
-        policy.WithOrigins(origin).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+        // Comma-separated list, e.g. "https://rggadget.ph,https://www.rggadget.ph".
+        var origins = (builder.Configuration["Cors:AllowedOrigins"] ?? builder.Configuration["NEXT_PUBLIC_APP_URL"] ?? "http://localhost:3000")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
     });
 });
 
@@ -145,7 +155,9 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<RgGadgetDbContext>();
     // The well-known demo admin password is only ever seeded in Development.
     var adminPassword = isDev ? DemoSeeder.DemoAdminPassword : app.Configuration["Seed:AdminPassword"];
-    await DemoSeeder.SeedAsync(db, adminPassword);
+    // Demo products are for evaluation; production starts with an empty catalogue unless opted in.
+    var seedDemoCatalog = app.Configuration.GetValue("Seed:DemoCatalog", isDev);
+    await DemoSeeder.SeedAsync(db, adminPassword, seedDemoCatalog);
 }
 
 if (isDev)
@@ -166,6 +178,19 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers["Content-Security-Policy"] = isDev ? "frame-ancestors 'none'" : "default-src 'none'; frame-ancestors 'none'";
     await next();
 });
+
+// Behind a reverse proxy / load balancer, trust X-Forwarded-For only from the listed proxy IPs so
+// per-IP rate limits and audit IPs see the real client (an empty list means: do not trust the header).
+var knownProxies = (app.Configuration["ForwardedHeaders:KnownProxies"] ?? "")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+if (knownProxies.Length > 0)
+{
+    var fwd = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto };
+    fwd.KnownIPNetworks.Clear();
+    fwd.KnownProxies.Clear();
+    foreach (var ip in knownProxies) fwd.KnownProxies.Add(System.Net.IPAddress.Parse(ip));
+    app.UseForwardedHeaders(fwd);
+}
 
 app.UseCors("WebApp");
 app.UseRateLimiter();

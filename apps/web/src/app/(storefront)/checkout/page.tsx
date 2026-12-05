@@ -1,19 +1,24 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
-import { CheckCircle2, ShieldCheck, Upload, AlertTriangle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { ShieldCheck, Upload, AlertTriangle, Loader2 } from "lucide-react";
 import { useStore } from "@/components/providers/store-provider";
 import { PSGC_REGIONS } from "@/lib/psgc";
 import { isValidPhMobile, normalizePhMobile } from "@/lib/phone";
 import { formatPhp } from "@/lib/currency";
+import { apiFetch, messageOf } from "@/lib/api";
+import { saveLastOrder } from "@/lib/last-order";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Field } from "@/components/ui/field";
 import { Card } from "@/components/ui/card";
 
 const PAYMENT_CHANNELS = [
-  { id: "GCash", label: "GCash (via PayMongo / Xendit)" },
+  { id: "GCash", label: "GCash" },
   { id: "Maya", label: "Maya Wallet" },
   { id: "QRPh", label: "QR Ph (Instapay / PESONet)" },
   { id: "Card", label: "Credit / Debit Card" },
@@ -23,11 +28,43 @@ const PAYMENT_CHANNELS = [
   { id: "COD", label: "Cash on Delivery (COD)" },
 ];
 
+const NCR_REGION_CODE = "130000000";
+
+interface Quote {
+  items: { variantId: string; productName: string; variantTitle: string; quantity: number; unitPricePhp: number; lineTotalPhp: number }[];
+  subtotalPhp: number;
+  discountPhp: number;
+  shippingFeePhp: number;
+  taxPhp: number;
+  totalPhp: number;
+  appliedCouponCode: string | null;
+}
+
+interface PlaceOrderResult {
+  orderId: string;
+  orderNumber: string;
+  totalPhp: number;
+  status: string;
+  paymentStatus: string;
+  paymentRedirectUrl: string | null;
+}
+
+/** Returns `value` once it has stopped changing for `ms`. */
+function useDebounced<T>(value: T, ms: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return debounced;
+}
+
 export default function CheckoutPage() {
-  const { cart, cartSubtotalPhp, clearCart, settings } = useStore();
+  const router = useRouter();
+  const { cart, clearCart, settings, catalogStatus } = useStore();
 
   const [email, setEmail] = useState("");
-  const [mobile, setMobile] = useState("+63 917 555 0199");
+  const [mobile, setMobile] = useState("");
   const [recipient, setRecipient] = useState("");
   const [regionCode, setRegionCode] = useState(PSGC_REGIONS[0].code);
   const [provinceCode, setProvinceCode] = useState(PSGC_REGIONS[0].provinces[0].code);
@@ -41,126 +78,156 @@ export default function CheckoutPage() {
   const [gateway, setGateway] = useState("PayMongo");
   const [channel, setChannel] = useState("GCash");
   const [couponInput, setCouponInput] = useState("");
-  const [proofFileName, setProofFileName] = useState<string | null>(null);
+  const [proof, setProof] = useState<{ name: string; url: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [orderSuccess, setOrderSuccess] = useState<{ orderNumber: string; totalPhp: number } | null>(null);
+  const [placing, setPlacing] = useState(false);
 
   const region = PSGC_REGIONS.find((r) => r.code === regionCode) || PSGC_REGIONS[0];
   const province = region.provinces.find((p) => p.code === provinceCode) || region.provinces[0];
   const city = province.cities.find((c) => c.code === cityCode) || province.cities[0];
+  const barangay = city.barangays.find((b) => b.code === barangayCode) || city.barangays[0];
 
-  const discountPhp = couponInput.trim().toUpperCase() === "SULIT500" && cartSubtotalPhp >= 10000 ? 500 : 0;
-  const net = Math.max(0, cartSubtotalPhp - discountPhp);
-  const shippingFee =
-    courier === "StorePickup"
-      ? 0
-      : courier === "SameDayMetroManila"
-      ? 180
-      : net >= settings.freeShippingThresholdPhp
-      ? 0
-      : 120;
-  const totalPhp = net + shippingFee;
-  const codExceeded = channel === "COD" && totalPhp > settings.codMaxPhp;
+  const items = useMemo(() => cart.map((c) => ({ variantId: c.variantId, quantity: c.quantity })), [cart]);
+  const coupon = useDebounced(couponInput.trim().toUpperCase(), 500);
 
-  const handlePlaceOrder = (e: React.FormEvent) => {
-    e.preventDefault();
+  const buildRequest = (forQuote: boolean) => ({
+    // The quote endpoint only prices the cart; required contact fields get placeholders until filled in.
+    customerEmail: email || (forQuote ? "quote@example.com" : email),
+    customerMobile: mobile || (forQuote ? "+639170000000" : mobile),
+    shippingAddress: {
+      recipientName: recipient || (forQuote ? "-" : recipient),
+      mobileNumber: normalizePhMobile(mobile) || (forQuote ? "+639170000000" : mobile),
+      regionCode: region.code,
+      regionName: region.name,
+      provinceCode: province.code,
+      provinceName: province.name,
+      cityMunCode: city.code,
+      cityMunName: city.name,
+      barangayCode: barangay.code,
+      barangayName: barangay.name,
+      streetAddress: street || (forQuote ? "-" : street),
+      landmark: landmark || null,
+      zipCode: zipCode || (forQuote ? "-" : zipCode),
+    },
+    courierMethod: courier,
+    pickupLocationId: null,
+    paymentGateway: gateway,
+    paymentChannel: channel,
+    couponCode: coupon || null,
+    items,
+    bankProofUrl: channel === "BankTransfer" ? proof?.url ?? null : null,
+  });
+
+  // Authoritative totals come from the API (live prices, flash sales, coupons, shipping rules).
+  const quote = useQuery({
+    queryKey: ["checkout-quote", items, courier, region.code, coupon],
+    queryFn: () => apiFetch<Quote>("/checkout/quote", { body: buildRequest(true) }),
+    enabled: items.length > 0,
+    placeholderData: (prev) => prev,
+  });
+
+  const totalPhp = quote.data?.totalPhp;
+  const codExceeded = channel === "COD" && totalPhp !== undefined && totalPhp > settings.codMaxPhp;
+  const couponRejected = !!coupon && quote.data && !quote.isFetching && quote.data.appliedCouponCode == null;
+
+  const uploadProof = async (file: File | undefined) => {
+    if (!file) return;
     setError(null);
-    if (cart.length === 0) {
-      setError("Your cart is empty.");
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Proof of payment must be 5 MB or smaller.");
       return;
     }
-    if (!isValidPhMobile(mobile)) {
-      setError("Please enter a valid Philippine mobile number (+63 9XX XXX XXXX).");
-      return;
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await apiFetch<{ url: string }>("/uploads/bank-proof", { body: form });
+      setProof({ name: file.name, url: res.url });
+    } catch (err) {
+      setProof(null);
+      setError(messageOf(err));
+    } finally {
+      setUploading(false);
     }
-    if (codExceeded) {
-      setError(`COD is capped at ${formatPhp(settings.codMaxPhp)}. Please choose GCash, Maya, QR Ph, or Card.`);
-      return;
-    }
-    if (courier === "SameDayMetroManila" && region.code !== "130000000") {
-      setError("Same-day Lalamove/Grab delivery is available for Metro Manila (NCR) only.");
-      return;
-    }
-
-    const orderNumber = `RG-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(1000 + Math.random() * 9000)}`;
-    setOrderSuccess({ orderNumber, totalPhp });
-    clearCart();
   };
 
-  if (orderSuccess) {
+  const handlePlaceOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (cart.length === 0) return setError("Your cart is empty.");
+    if (!isValidPhMobile(mobile)) return setError("Please enter a valid Philippine mobile number (+63 9XX XXX XXXX).");
+    if (codExceeded) return setError(`COD is capped at ${formatPhp(settings.codMaxPhp)}. Please choose GCash, Maya, QR Ph, or Card.`);
+    if (courier === "SameDayMetroManila" && region.code !== NCR_REGION_CODE)
+      return setError("Same-day Lalamove/Grab delivery is available for Metro Manila (NCR) only.");
+    if (channel === "BankTransfer" && !proof) return setError("Please upload your bank transfer receipt first.");
+
+    setPlacing(true);
+    try {
+      const res = await apiFetch<PlaceOrderResult>("/checkout/place-order", { body: buildRequest(false) });
+      saveLastOrder({ orderNumber: res.orderNumber, email: email.trim(), totalPhp: res.totalPhp, paymentStatus: res.paymentStatus, channel });
+      clearCart();
+      // Online channels go to the gateway's hosted page (the sandbox returns straight to /checkout/success).
+      const redirect = res.paymentRedirectUrl;
+      if (redirect && /^https:\/\//i.test(redirect)) window.location.assign(redirect);
+      else if (redirect?.startsWith("/")) router.push(redirect);
+      else router.push(`/checkout/success?order=${encodeURIComponent(res.orderNumber)}`);
+    } catch (err) {
+      setError(messageOf(err));
+      quote.refetch();
+      setPlacing(false);
+    }
+  };
+
+  if (cart.length === 0) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <motion.div
-          initial={{ scale: 0.7, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-          className="mx-auto flex h-28 w-28 items-center justify-center rounded-full orbit-border bg-surface-2 shadow-orbit"
-        >
-          <CheckCircle2 className="h-12 w-12 text-success" />
-        </motion.div>
-        <h1 className="mt-6 font-heading text-3xl font-bold">Order Confirmed in Orbit!</h1>
+      <div className="mx-auto max-w-xl px-4 py-20 text-center">
+        <h1 className="font-heading text-2xl font-bold">Your cart is empty</h1>
         <p className="mt-2 text-sm text-foreground-muted">
-          Reference: <span className="font-mono font-bold text-foreground">{orderSuccess.orderNumber}</span>
+          {catalogStatus === "loading" ? "Loading your cart…" : "Add a gadget to your cart to check out."}
         </p>
-        <p className="tabular-price mt-2 text-2xl font-bold text-[var(--accent)]">
-          {formatPhp(orderSuccess.totalPhp)}
-        </p>
-        <p className="mt-4 text-xs text-foreground-muted">
-          Sandbox payment & stock reservation recorded. Use your order number to track your shipment.
-        </p>
-        <div className="mt-8 flex justify-center gap-3">
-          <Link href="/orders/track">
-            <Button variant="primary">Track Order</Button>
-          </Link>
-          <Link href="/shop">
-            <Button variant="secondary">Continue Shopping</Button>
-          </Link>
-        </div>
+        <Link href="/shop" className="mt-6 inline-block">
+          <Button>Browse the Shop</Button>
+        </Link>
       </div>
     );
   }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <h1 className="font-heading text-3xl font-bold">Philippine Guest Checkout</h1>
-      <p className="mt-1 text-sm text-foreground-muted">
-        Fast checkout with PSGC address lookup, +63 mobile verification, and sandbox PH payments.
-      </p>
+      <h1 className="font-heading text-3xl font-bold">Checkout</h1>
+      <p className="mt-1 text-sm text-foreground-muted">Guest checkout. Prices, promos and shipping are confirmed by our server before you pay.</p>
 
       <form onSubmit={handlePlaceOrder} className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-7">
-          {/* Contact */}
           <Card className="p-6">
             <h2 className="font-heading text-lg font-bold">1. Contact Information</h2>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Email Address</label>
-                <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="juan@email.com" />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">PH Mobile (+63 9XX XXX XXXX)</label>
+              <Field label="Email address">
+                <Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="juan@email.com" />
+              </Field>
+              <Field label="PH mobile (+63 9XX XXX XXXX)">
                 <Input
                   required
+                  type="tel"
+                  autoComplete="tel"
                   value={mobile}
                   onChange={(e) => setMobile(e.target.value)}
-                  onBlur={() => setMobile(normalizePhMobile(mobile))}
-                  placeholder="+63 917 555 0199"
+                  onBlur={() => mobile && setMobile(normalizePhMobile(mobile))}
+                  placeholder="0917 555 0199"
                 />
-              </div>
+              </Field>
             </div>
           </Card>
 
-          {/* PSGC Address */}
           <Card className="p-6">
-            <h2 className="font-heading text-lg font-bold">2. Delivery Address (PSGC)</h2>
+            <h2 className="font-heading text-lg font-bold">2. Delivery Address</h2>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-semibold">Recipient Full Name</label>
-                <Input required value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Juan Dela Cruz" />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Region</label>
-                <select
+              <Field label="Recipient full name" className="sm:col-span-2">
+                <Input required autoComplete="name" maxLength={120} value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="Juan Dela Cruz" />
+              </Field>
+              <Field label="Region">
+                <Select
                   value={region.code}
                   onChange={(e) => {
                     const nextReg = PSGC_REGIONS.find((r) => r.code === e.target.value)!;
@@ -172,14 +239,12 @@ export default function CheckoutPage() {
                     setBarangayCode(nextCity.barangays[0].code);
                     setZipCode(nextCity.zipCode);
                   }}
-                  className="h-11 w-full rounded-input border border-border bg-surface-2 px-3 text-sm"
                 >
                   {PSGC_REGIONS.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Province</label>
-                <select
+                </Select>
+              </Field>
+              <Field label="Province">
+                <Select
                   value={province.code}
                   onChange={(e) => {
                     const nextProv = region.provinces.find((p) => p.code === e.target.value)!;
@@ -189,14 +254,12 @@ export default function CheckoutPage() {
                     setBarangayCode(nextCity.barangays[0].code);
                     setZipCode(nextCity.zipCode);
                   }}
-                  className="h-11 w-full rounded-input border border-border bg-surface-2 px-3 text-sm"
                 >
                   {region.provinces.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">City / Municipality</label>
-                <select
+                </Select>
+              </Field>
+              <Field label="City / Municipality">
+                <Select
                   value={city.code}
                   onChange={(e) => {
                     const nextCity = province.cities.find((c) => c.code === e.target.value)!;
@@ -204,90 +267,74 @@ export default function CheckoutPage() {
                     setBarangayCode(nextCity.barangays[0].code);
                     setZipCode(nextCity.zipCode);
                   }}
-                  className="h-11 w-full rounded-input border border-border bg-surface-2 px-3 text-sm"
                 >
                   {province.cities.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Barangay</label>
-                <select
-                  value={barangayCode}
-                  onChange={(e) => setBarangayCode(e.target.value)}
-                  className="h-11 w-full rounded-input border border-border bg-surface-2 px-3 text-sm"
-                >
+                </Select>
+              </Field>
+              <Field label="Barangay">
+                <Select value={barangay.code} onChange={(e) => setBarangayCode(e.target.value)}>
                   {city.barangays.map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
-                </select>
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-semibold">Street / Unit / Building</label>
-                <Input required value={street} onChange={(e) => setStreet(e.target.value)} placeholder="123 Orbit Ave, Unit 4B" />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Landmark</label>
-                <Input value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Near Ayala Mall / Gate 2" />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">ZIP Code</label>
-                <Input required value={zipCode} onChange={(e) => setZipCode(e.target.value)} />
-              </div>
+                </Select>
+              </Field>
+              <Field label="Street / Unit / Building" className="sm:col-span-2">
+                <Input required autoComplete="street-address" maxLength={300} value={street} onChange={(e) => setStreet(e.target.value)} placeholder="123 Orbit Ave, Unit 4B" />
+              </Field>
+              <Field label="Landmark (optional)">
+                <Input maxLength={200} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="Near Ayala Mall / Gate 2" />
+              </Field>
+              <Field label="ZIP code">
+                <Input required inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{4}" maxLength={4} value={zipCode} onChange={(e) => setZipCode(e.target.value)} />
+              </Field>
             </div>
           </Card>
 
-          {/* Delivery & Payment */}
           <Card className="p-6">
-            <h2 className="font-heading text-lg font-bold">3. Courier & Payment (Sandbox)</h2>
+            <h2 className="font-heading text-lg font-bold">3. Courier & Payment</h2>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Courier</label>
-                <select value={courier} onChange={(e) => setCourier(e.target.value)} className="h-11 w-full rounded-input border border-border bg-surface-2 px-3 text-sm">
+              <Field label="Courier">
+                <Select value={courier} onChange={(e) => setCourier(e.target.value)}>
                   <option value="J&T">J&T Express</option>
                   <option value="LBC">LBC Express</option>
                   <option value="NinjaVan">Ninja Van</option>
-                  <option value="SameDayMetroManila">Same-Day (Lalamove/Grab · NCR ₱180)</option>
+                  <option value="SameDayMetroManila">Same-Day (Lalamove/Grab · NCR only)</option>
                   <option value="StorePickup">Store Pickup (Free)</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">Gateway Adapter</label>
-                <select value={gateway} onChange={(e) => setGateway(e.target.value)} className="h-11 w-full rounded-input border border-border bg-surface-2 px-3 text-sm">
-                  <option value="PayMongo">PayMongo (Sandbox)</option>
-                  <option value="Xendit">Xendit (Sandbox)</option>
-                  <option value="HitPay">HitPay (Sandbox)</option>
-                </select>
-              </div>
+                </Select>
+              </Field>
+              <Field label="Payment provider">
+                <Select value={gateway} onChange={(e) => setGateway(e.target.value)} disabled={channel === "COD" || channel === "BankTransfer"}>
+                  <option value="PayMongo">PayMongo</option>
+                  <option value="Xendit">Xendit</option>
+                  <option value="HitPay">HitPay</option>
+                </Select>
+              </Field>
             </div>
 
-            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <fieldset className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <legend className="sr-only">Payment method</legend>
               {PAYMENT_CHANNELS.map((ch) => (
                 <label
                   key={ch.id}
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-input border p-3 text-xs font-medium ${
-                    channel === ch.id ? "orbit-border bg-surface" : "border-border"
-                  }`}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-input border p-3 text-xs font-medium ${channel === ch.id ? "orbit-border bg-surface" : "border-border"}`}
                 >
-                  <input
-                    type="radio"
-                    name="paymentChannel"
-                    checked={channel === ch.id}
-                    onChange={() => setChannel(ch.id)}
-                  />
+                  <input type="radio" name="paymentChannel" checked={channel === ch.id} onChange={() => setChannel(ch.id)} />
                   <span>{ch.label}</span>
                 </label>
               ))}
-            </div>
+            </fieldset>
 
             {channel === "BankTransfer" && (
               <div className="mt-4 rounded-input border border-border bg-surface p-3 text-xs">
-                <p className="font-semibold">Upload Bank Transfer Proof</p>
+                <p className="font-semibold">Upload your bank transfer receipt</p>
+                <p className="mt-1 text-foreground-muted">JPG, PNG, WebP or PDF, up to 5 MB. Our team verifies it before packing your order.</p>
                 <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-pill border border-border px-3 py-1.5 hover:border-[var(--accent)]">
-                  <Upload className="h-3.5 w-3.5" />
-                  <span>{proofFileName || "Choose receipt image"}</span>
+                  {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                  <span>{uploading ? "Uploading…" : proof ? `Uploaded: ${proof.name}` : "Choose receipt"}</span>
                   <input
                     type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => setProofFileName(e.target.files?.[0]?.name || null)}
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                    className="sr-only"
+                    disabled={uploading}
+                    onChange={(e) => uploadProof(e.target.files?.[0])}
                   />
                 </label>
               </div>
@@ -302,55 +349,61 @@ export default function CheckoutPage() {
           </Card>
         </div>
 
-        {/* Summary */}
         <div className="lg:col-span-5">
           <Card orbit className="sticky top-24 p-6">
             <h2 className="font-heading text-lg font-bold">Order Summary</h2>
             <div className="mt-4 space-y-2.5 text-sm">
-              {cart.map((item) => (
-                <div key={item.variantId} className="flex justify-between">
-                  <span className="text-foreground-muted">
-                    {item.name} ({item.quantity}×)
-                  </span>
-                  <span className="tabular-price font-medium">{formatPhp(item.pricePhp * item.quantity)}</span>
-                </div>
-              ))}
+              {(quote.data?.items ?? []).length > 0
+                ? quote.data!.items.map((item) => (
+                    <div key={item.variantId} className="flex justify-between gap-3">
+                      <span className="text-foreground-muted">{item.productName} · {item.variantTitle} ({item.quantity}×)</span>
+                      <span className="tabular-price font-medium">{formatPhp(item.lineTotalPhp)}</span>
+                    </div>
+                  ))
+                : cart.map((item) => (
+                    <div key={item.variantId} className="flex justify-between gap-3">
+                      <span className="text-foreground-muted">{item.name} ({item.quantity}×)</span>
+                      <span className="tabular-price font-medium">{formatPhp(item.pricePhp * item.quantity)}</span>
+                    </div>
+                  ))}
             </div>
 
-            <div className="mt-4 flex gap-2">
-              <Input
-                value={couponInput}
-                onChange={(e) => setCouponInput(e.target.value)}
-                placeholder="Promo code (try SULIT500)"
-              />
-            </div>
+            <Field label="Promo code" className="mt-4">
+              <Input value={couponInput} onChange={(e) => setCouponInput(e.target.value)} placeholder="Enter code" className="font-mono uppercase" maxLength={32} />
+            </Field>
+            {couponRejected && <p className="mt-1 text-xs text-danger">This code isn’t valid for your cart (expired, used up, or below the minimum spend).</p>}
 
-            <div className="mt-5 space-y-2 border-t border-border pt-4 text-sm">
-              <div className="flex justify-between">
-                <span className="text-foreground-muted">Subtotal</span>
-                <span className="tabular-price">{formatPhp(cartSubtotalPhp)}</span>
-              </div>
-              {discountPhp > 0 && (
-                <div className="flex justify-between text-success">
-                  <span>Promo (SULIT500)</span>
-                  <span className="tabular-price">-{formatPhp(discountPhp)}</span>
-                </div>
+            <div className="mt-5 space-y-2 border-t border-border pt-4 text-sm" aria-live="polite">
+              {quote.error ? (
+                <p role="alert" className="text-xs font-semibold text-danger">{messageOf(quote.error)}</p>
+              ) : !quote.data ? (
+                <p className="flex items-center gap-2 text-xs text-foreground-muted"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculating totals…</p>
+              ) : (
+                <>
+                  <Row label="Subtotal" value={formatPhp(quote.data.subtotalPhp)} />
+                  {quote.data.discountPhp > 0 && (
+                    <Row label={`Promo (${quote.data.appliedCouponCode})`} value={`-${formatPhp(quote.data.discountPhp)}`} className="text-success" />
+                  )}
+                  <Row label="Shipping" value={quote.data.shippingFeePhp === 0 ? "FREE" : formatPhp(quote.data.shippingFeePhp)} />
+                  <div className="flex justify-between border-t border-border pt-3 text-base font-bold">
+                    <span>Total</span>
+                    <span className="tabular-price text-xl text-[var(--accent)]">{formatPhp(quote.data.totalPhp)}</span>
+                  </div>
+                  <p className="text-right text-[11px] text-foreground-muted">Includes VAT of {formatPhp(quote.data.taxPhp)}</p>
+                </>
               )}
-              <div className="flex justify-between">
-                <span className="text-foreground-muted">Shipping ({courier})</span>
-                <span className="tabular-price">{shippingFee === 0 ? "FREE" : formatPhp(shippingFee)}</span>
-              </div>
-              <div className="flex justify-between border-t border-border pt-3 text-base font-bold">
-                <span>Total (VAT Inclusive)</span>
-                <span className="tabular-price text-xl text-[var(--accent)]">{formatPhp(totalPhp)}</span>
-              </div>
             </div>
 
-            {error && <p className="mt-3 text-xs font-semibold text-danger">{error}</p>}
+            {error && <p role="alert" className="mt-3 text-xs font-semibold text-danger">{error}</p>}
 
-            <Button type="submit" variant="primary" size="lg" className="mt-5 w-full">
-              <ShieldCheck className="h-4 w-4" /> Place Order (Sandbox)
+            <Button type="submit" variant="primary" size="lg" className="mt-5 w-full" disabled={placing || uploading || !quote.data || quote.isFetching}>
+              {placing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+              {placing ? "Placing order…" : totalPhp !== undefined ? `Place Order · ${formatPhp(totalPhp)}` : "Place Order"}
             </Button>
+            <p className="mt-2 text-center text-[11px] text-foreground-muted">
+              By placing your order you agree to our <Link href="/terms" className="underline">Terms</Link> and{" "}
+              <Link href="/privacy" className="underline">Privacy Notice</Link>.
+            </p>
           </Card>
         </div>
       </form>
@@ -358,3 +411,11 @@ export default function CheckoutPage() {
   );
 }
 
+function Row({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div className={`flex justify-between ${className ?? ""}`}>
+      <span className={className ? undefined : "text-foreground-muted"}>{label}</span>
+      <span className="tabular-price">{value}</span>
+    </div>
+  );
+}

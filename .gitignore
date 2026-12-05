@@ -34,3 +34,6 @@ Thumbs.db
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# Runtime file uploads (Storage__LocalPath)
+storage/

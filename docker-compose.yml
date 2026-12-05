@@ -32,6 +32,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: "http://+:5000"
       TZ: Asia/Manila
+      Cors__AllowedOrigins: "http://localhost:3000"
       ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=RgGadgetDb;User Id=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong!Passw0rd};TrustServerCertificate=True;"
     ports:
       - "5000:5000"
@@ -52,6 +53,7 @@ services:
       NODE_ENV: development
       TZ: Asia/Manila
       NEXT_PUBLIC_API_URL: "http://localhost:5000/api/v1"
+      API_INTERNAL_URL: "http://api:5000/api/v1"
     ports:
       - "3000:3000"
     depends_on:

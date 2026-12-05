@@ -1,7 +1,10 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { DEMO_PRODUCTS, type Product, type ProductVariant } from "@/lib/catalog-data";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api";
+import { normalizeProduct, type Product, type ProductVariant } from "@/lib/catalog-data";
+import { createPersistentStore, isStringArray, usePersistentStore } from "@/lib/persistent-store";
 
 export interface CartItem {
   productId: string;
@@ -28,20 +31,58 @@ export interface StoreSettingsState {
   recentOrderToastEnabled: boolean;
 }
 
+export interface StorefrontSection {
+  key: string;
+  title: string;
+  visible: boolean;
+}
+
+interface StorefrontConfig {
+  business: Pick<StoreSettingsState, "legalName" | "dtiNumber" | "storeAddress" | "phone" | "email" | "warrantyTerms">;
+  codMaxPhp: number;
+  freeShippingThresholdPhp: number;
+  spinWheelEnabled: boolean;
+  recentOrderToastEnabled: boolean;
+  sections: StorefrontSection[];
+  announcements: string[];
+  theme: { presetKey: string | null; violet: string; animationIntensity: string } | null;
+}
+
+export type LoadStatus = "loading" | "ready" | "error";
+
+const PLACEHOLDER = "[PLACEHOLDER — SET IN ADMIN]";
 const DEFAULT_SETTINGS: StoreSettingsState = {
-  legalName: "[PLACEHOLDER — SET IN ADMIN]",
-  dtiNumber: "[PLACEHOLDER — SET IN ADMIN]",
-  storeAddress: "[PLACEHOLDER — SET IN ADMIN]",
-  phone: "[PLACEHOLDER — SET IN ADMIN]",
-  email: "[PLACEHOLDER — SET IN ADMIN]",
-  warrantyTerms: "[PLACEHOLDER — SET IN ADMIN]",
+  legalName: PLACEHOLDER,
+  dtiNumber: PLACEHOLDER,
+  storeAddress: PLACEHOLDER,
+  phone: PLACEHOLDER,
+  email: PLACEHOLDER,
+  warrantyTerms: PLACEHOLDER,
   codMaxPhp: 25000,
   freeShippingThresholdPhp: 5000,
-  spinWheelEnabled: false, // Off by default per specification
+  spinWheelEnabled: false,
   recentOrderToastEnabled: false,
 };
 
+export const MAX_QTY_PER_LINE = 20;
+
+const isCartItem = (v: unknown): v is CartItem => {
+  const c = v as CartItem;
+  return !!c && typeof c.variantId === "string" && typeof c.productId === "string" && typeof c.quantity === "number";
+};
+
+const cartStore = createPersistentStore<CartItem[]>("rg-cart", [], (raw) =>
+  Array.isArray(raw) ? raw.filter(isCartItem) : undefined
+);
+const wishlistStore = createPersistentStore<string[]>("rg-wishlist", [], (raw) => (isStringArray(raw) ? raw : undefined));
+const compareStore = createPersistentStore<string[]>("rg-compare", [], (raw) => (isStringArray(raw) ? raw : undefined));
+type Consent = "pending" | "accepted" | "declined";
+const consentStore = createPersistentStore<Consent>("rg-dpa-consent", "pending", (raw) =>
+  raw === "accepted" || raw === "declined" ? raw : undefined
+);
+
 interface StoreContextValue {
+  /** Cart reconciled against the live catalogue (current prices; removed variants dropped). */
   cart: CartItem[];
   cartOpen: boolean;
   setCartOpen: (open: boolean) => void;
@@ -57,61 +98,81 @@ interface StoreContextValue {
   toggleCompare: (productId: string) => void;
   quickViewProduct: Product | null;
   setQuickViewProduct: (p: Product | null) => void;
-  consentStatus: "pending" | "accepted" | "declined";
+  consentStatus: Consent;
   setConsentStatus: (s: "accepted" | "declined") => void;
   settings: StoreSettingsState;
-  updateSettings: (next: Partial<StoreSettingsState>) => void;
+  sections: StorefrontSection[];
+  announcements: string[];
   products: Product[];
-  setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
+  catalogStatus: LoadStatus;
+  reloadCatalog: () => void;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const savedCart = usePersistentStore(cartStore);
+  const wishlist = usePersistentStore(wishlistStore);
+  const compareIds = usePersistentStore(compareStore);
+  const consentStatus = usePersistentStore(consentStore);
   const [cartOpen, setCartOpen] = useState(false);
-  const [wishlist, setWishlist] = useState<string[]>([]);
-  const [compareIds, setCompareIds] = useState<string[]>([]);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
-  const [consentStatus, setConsentState] = useState<"pending" | "accepted" | "declined">("pending");
-  const [settings, setSettings] = useState<StoreSettingsState>(DEFAULT_SETTINGS);
-  const [products, setProducts] = useState<Product[]>(DEMO_PRODUCTS);
 
-  useEffect(() => {
-    try {
-      const savedCart = window.localStorage.getItem("rg-cart");
-      if (savedCart) setCart(JSON.parse(savedCart));
-      const savedWish = window.localStorage.getItem("rg-wishlist");
-      if (savedWish) setWishlist(JSON.parse(savedWish));
-      const savedCompare = window.localStorage.getItem("rg-compare");
-      if (savedCompare) setCompareIds(JSON.parse(savedCompare));
-      const savedConsent = window.localStorage.getItem("rg-dpa-consent") as "accepted" | "declined" | null;
-      if (savedConsent) setConsentState(savedConsent);
-      const savedSettings = window.localStorage.getItem("rg-store-settings");
-      if (savedSettings) setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) });
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
+  const catalog = useQuery({
+    queryKey: ["catalog"],
+    queryFn: async () => (await apiFetch<Product[]>("/catalog/products")).map(normalizeProduct),
+  });
+  const config = useQuery({
+    queryKey: ["storefront-config"],
+    queryFn: () => apiFetch<StorefrontConfig>("/storefront/config"),
+  });
 
-  useEffect(() => {
-    window.localStorage.setItem("rg-cart", JSON.stringify(cart));
-  }, [cart]);
+  const products = useMemo(() => catalog.data ?? [], [catalog.data]);
+  const catalogStatus: LoadStatus = catalog.isPending ? "loading" : catalog.isError ? "error" : "ready";
 
+  // Apply the theme published in Admin → Theme Studio.
+  const theme = config.data?.theme;
   useEffect(() => {
-    window.localStorage.setItem("rg-wishlist", JSON.stringify(wishlist));
-  }, [wishlist]);
+    if (!theme) return;
+    const root = document.documentElement;
+    root.style.setProperty("--violet", theme.violet);
+    root.setAttribute("data-motion", theme.animationIntensity.toLowerCase());
+  }, [theme]);
 
-  useEffect(() => {
-    window.localStorage.setItem("rg-compare", JSON.stringify(compareIds));
-  }, [compareIds]);
+  const settings = useMemo<StoreSettingsState>(() => {
+    const c = config.data;
+    if (!c) return DEFAULT_SETTINGS;
+    const text = (v: string) => (v && v.trim() ? v : PLACEHOLDER);
+    return {
+      legalName: text(c.business.legalName),
+      dtiNumber: text(c.business.dtiNumber),
+      storeAddress: text(c.business.storeAddress),
+      phone: text(c.business.phone),
+      email: text(c.business.email),
+      warrantyTerms: text(c.business.warrantyTerms),
+      codMaxPhp: c.codMaxPhp,
+      freeShippingThresholdPhp: c.freeShippingThresholdPhp,
+      spinWheelEnabled: c.spinWheelEnabled,
+      recentOrderToastEnabled: c.recentOrderToastEnabled,
+    };
+  }, [config.data]);
+
+  const cart = useMemo(() => {
+    if (catalogStatus !== "ready") return savedCart;
+    const variants = new Map(products.flatMap((p) => p.variants.map((v) => [v.id, { p, v }] as const)));
+    return savedCart.flatMap((item) => {
+      const live = variants.get(item.variantId);
+      if (!live) return [];
+      return [{ ...item, name: live.p.name, slug: live.p.slug, variantTitle: live.v.title, sku: live.v.sku, pricePhp: live.v.pricePhp }];
+    });
+  }, [savedCart, products, catalogStatus]);
 
   const addToCart = (product: Product, variant: ProductVariant, qty = 1) => {
-    setCart((prev) => {
+    cartStore.set((prev) => {
       const existing = prev.find((i) => i.variantId === variant.id);
       if (existing) {
         return prev.map((i) =>
-          i.variantId === variant.id ? { ...i, quantity: i.quantity + qty } : i
+          i.variantId === variant.id ? { ...i, quantity: Math.min(MAX_QTY_PER_LINE, i.quantity + qty) } : i
         );
       }
       return [
@@ -124,7 +185,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           variantTitle: variant.title,
           sku: variant.sku,
           pricePhp: variant.pricePhp,
-          quantity: qty,
+          quantity: Math.min(MAX_QTY_PER_LINE, qty),
           backdropHex: variant.backdropHex,
         },
       ];
@@ -132,79 +193,47 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCartOpen(true);
   };
 
+  const removeFromCart = (variantId: string) => cartStore.set((prev) => prev.filter((i) => i.variantId !== variantId));
+
   const updateQty = (variantId: string, qty: number) => {
-    if (qty <= 0) {
-      removeFromCart(variantId);
-      return;
-    }
-    setCart((prev) => prev.map((i) => (i.variantId === variantId ? { ...i, quantity: qty } : i)));
-  };
-
-  const removeFromCart = (variantId: string) => {
-    setCart((prev) => prev.filter((i) => i.variantId !== variantId));
-  };
-
-  const clearCart = () => setCart([]);
-
-  const toggleWishlist = (productId: string) => {
-    setWishlist((prev) =>
-      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
+    if (qty <= 0) return removeFromCart(variantId);
+    cartStore.set((prev) =>
+      prev.map((i) => (i.variantId === variantId ? { ...i, quantity: Math.min(MAX_QTY_PER_LINE, qty) } : i))
     );
   };
 
-  const toggleCompare = (productId: string) => {
-    setCompareIds((prev) => {
-      if (prev.includes(productId)) return prev.filter((id) => id !== productId);
-      if (prev.length >= 4) return [...prev.slice(1), productId];
-      return [...prev, productId];
-    });
+  const toggleIn = (list: string[], id: string, max?: number) => {
+    if (list.includes(id)) return list.filter((x) => x !== id);
+    return max && list.length >= max ? [...list.slice(1), id] : [...list, id];
   };
 
-  const setConsentStatus = (s: "accepted" | "declined") => {
-    setConsentState(s);
-    window.localStorage.setItem("rg-dpa-consent", s);
+  const value: StoreContextValue = {
+    cart,
+    cartOpen,
+    setCartOpen,
+    addToCart,
+    updateQty,
+    removeFromCart,
+    clearCart: () => cartStore.set([]),
+    cartCount: cart.reduce((acc, i) => acc + i.quantity, 0),
+    cartSubtotalPhp: cart.reduce((acc, i) => acc + i.pricePhp * i.quantity, 0),
+    wishlist,
+    toggleWishlist: (id) => wishlistStore.set((prev) => toggleIn(prev, id)),
+    compareIds,
+    toggleCompare: (id) => compareStore.set((prev) => toggleIn(prev, id, 4)),
+    quickViewProduct,
+    setQuickViewProduct,
+    consentStatus,
+    setConsentStatus: (s) => consentStore.set(s),
+    settings,
+    sections: config.data?.sections ?? [],
+    announcements: config.data?.announcements ?? [],
+    products,
+    catalogStatus,
+    reloadCatalog: () => void catalog.refetch(),
   };
 
-  const updateSettings = (next: Partial<StoreSettingsState>) => {
-    setSettings((prev) => {
-      const merged = { ...prev, ...next };
-      window.localStorage.setItem("rg-store-settings", JSON.stringify(merged));
-      return merged;
-    });
-  };
-
-  const cartCount = cart.reduce((acc, i) => acc + i.quantity, 0);
-  const cartSubtotalPhp = cart.reduce((acc, i) => acc + i.pricePhp * i.quantity, 0);
-
-  return (
-    <StoreContext.Provider
-      value={{
-        cart,
-        cartOpen,
-        setCartOpen,
-        addToCart,
-        updateQty,
-        removeFromCart,
-        clearCart,
-        cartCount,
-        cartSubtotalPhp,
-        wishlist,
-        toggleWishlist,
-        compareIds,
-        toggleCompare,
-        quickViewProduct,
-        setQuickViewProduct,
-        consentStatus,
-        setConsentStatus,
-        settings,
-        updateSettings,
-        products,
-        setProducts,
-      }}
-    >
-      {children}
-    </StoreContext.Provider>
-  );
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 
 export function useStore() {
@@ -212,4 +241,3 @@ export function useStore() {
   if (!ctx) throw new Error("useStore must be used inside StoreProvider");
   return ctx;
 }
-

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { LayoutGrid, List, Heart, GitCompareArrows } from "lucide-react";
 import { useStore } from "@/components/providers/store-provider";
+import { CatalogStatus, useCatalogPending } from "@/components/storefront/catalog-status";
 import { useTheme } from "@/components/providers/theme-provider";
 import { CATEGORIES } from "@/lib/catalog-data";
 import { formatPhp } from "@/lib/currency";
@@ -18,7 +19,11 @@ function ShopContent() {
   const { setZone } = useTheme();
   const { products, addToCart, toggleWishlist, wishlist, toggleCompare, compareIds } = useStore();
 
-  const [category, setCategory] = useState(searchParams.get("category") || "all");
+  // The URL's ?category= wins whenever it changes (e.g. header links); the dropdown overrides it locally.
+  const urlCategory = searchParams.get("category") || "all";
+  const [categoryChoice, setCategoryChoice] = useState({ url: urlCategory, value: urlCategory });
+  const category = categoryChoice.url === urlCategory ? categoryChoice.value : urlCategory;
+  const setCategory = (value: string) => setCategoryChoice({ url: urlCategory, value });
   const [brand, setBrand] = useState(searchParams.get("brand") || "all");
   const [condition, setCondition] = useState("all");
   const [inStockOnly, setInStockOnly] = useState(false);
@@ -27,12 +32,11 @@ function ShopContent() {
   const [view, setView] = useState<"grid" | "list">("grid");
 
   useEffect(() => {
-    const catParam = searchParams.get("category") || "all";
-    setCategory(catParam);
-    const matched = CATEGORIES.find((c) => c.slug === catParam);
+    const matched = CATEGORIES.find((c) => c.slug === category);
     setZone(matched ? matched.zone : "default");
-  }, [searchParams, setZone]);
+  }, [category, setZone]);
 
+  const catalogReady = !useCatalogPending();
   const filtered = products
     .filter((p) => (category === "all" ? true : p.categorySlug === category))
     .filter((p) => (brand === "all" ? true : p.brandSlug === brand))
@@ -148,6 +152,10 @@ function ShopContent() {
 
         {/* Results */}
         <div className={`lg:col-span-9 ${view === "grid" ? "grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" : "space-y-4"}`}>
+          <CatalogStatus />
+          {catalogReady && filtered.length === 0 && (
+            <p className="text-sm text-foreground-muted">No products match these filters.</p>
+          )}
           {filtered.map((p) => {
             const v = p.variants[0];
             return (

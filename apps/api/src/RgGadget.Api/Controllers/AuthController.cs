@@ -224,7 +224,11 @@ public class AuthController : ControllerBase
         SameSite = SameSiteMode.Lax,
         // Behind a TLS-terminating proxy Request.IsHttps is false, so allow forcing Secure via config.
         Secure = Request.IsHttps || _config.GetValue<bool>("Auth:RequireHttps"),
-        Path = "/"
+        Path = "/",
+        // Set to the parent domain (e.g. "rggadget.ph") when the API is on a subdomain, so the web app's
+        // route guard can see that a session exists. Leave empty for host-only cookies.
+        Domain = string.IsNullOrWhiteSpace(_config["Auth:CookieDomain"]) || _config["Auth:CookieDomain"] == "localhost"
+            ? null : _config["Auth:CookieDomain"]
     };
 
     private void ClearAuthCookies()
