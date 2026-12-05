@@ -1,0 +1,6 @@
+**/bin/
+**/obj/
+**/storage/
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/.env

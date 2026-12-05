@@ -1,0 +1,17 @@
+{
+  "name": "RG Gadget",
+  "short_name": "RG Gadget",
+  "description": "Your tech, in orbit. Philippine gadget store for Apple, DJI, action cameras, and fitness tech.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1020",
+  "theme_color": "#5B3DF5",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64",
+      "type": "image/x-icon"
+    }
+  ]
+}
+
