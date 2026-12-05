@@ -43,6 +43,7 @@ export interface Product {
   specs: ProductSpec[];
   variants: ProductVariant[];
   imageLabel: string;
+  imageUrl?: string | null;
 }
 
 /** Storefront navigation categories (marketing copy). Slugs match the API's categories. */

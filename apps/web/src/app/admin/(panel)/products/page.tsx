@@ -101,6 +101,7 @@ function CreateProductForm({ lookups }: { lookups: CatalogLookups }) {
     price: "",
     stock: "0",
     backdropHex: "#5B3DF5",
+    imageUrl: "",
   };
   const [form, setForm] = useState(blank);
   const set = (patch: Partial<typeof blank>) => setForm((f) => ({ ...f, ...patch }));
@@ -116,6 +117,7 @@ function CreateProductForm({ lookups }: { lookups: CatalogLookups }) {
           description: null,
           condition: form.condition,
           publishStatus: form.publishStatus,
+          imageUrl: form.imageUrl.trim() || null,
           variant: {
             sku: form.sku,
             title: form.title,
@@ -185,6 +187,9 @@ function CreateProductForm({ lookups }: { lookups: CatalogLookups }) {
             <span className="font-mono text-xs">{form.backdropHex}</span>
           </div>
         </Field>
+        <Field label="Image URL (https://, optional)" className="lg:col-span-4">
+          <Input type="url" value={form.imageUrl} onChange={(e) => set({ imageUrl: e.target.value })} maxLength={500} placeholder="https://…/photo.jpg" />
+        </Field>
         <div className="flex items-end gap-3 lg:col-span-3">
           <Button type="submit" disabled={create.isPending}>
             <Plus className="h-4 w-4" /> {create.isPending ? "Creating…" : "Create Product"}
@@ -218,11 +223,30 @@ function VariantRow({ product, variant, first, statuses }: { product: AdminProdu
     (publishStatus: string) => apiFetch(`/admin/products/${product.id}`, { method: "PATCH", body: { publishStatus } }),
     { invalidate }
   );
+  const setImage = useAdminMutation(
+    (imageUrl: string) => apiFetch(`/admin/products/${product.id}`, { method: "PATCH", body: { imageUrl } }),
+    { invalidate, success: "Photo updated." }
+  );
+  const editImage = () => {
+    const next = window.prompt(`Image URL for ${product.name} (https://…, leave empty to remove)`, product.imageUrl ?? "");
+    if (next !== null) setImage.mutate(next.trim());
+  };
 
   return (
     <tr className={variant.isActive ? "" : "opacity-60"}>
       <td className="py-3 pr-3">
-        {first && <div className="font-semibold">{product.name}</div>}
+        {first && (
+          <div className="flex items-center gap-2">
+            {product.imageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element -- external product photo thumbnail
+              <img src={product.imageUrl} alt="" referrerPolicy="no-referrer" className="h-9 w-9 rounded object-contain" />
+            )}
+            <span className="font-semibold">{product.name}</span>
+            <button type="button" onClick={editImage} className="text-xs text-[var(--accent)] hover:underline">
+              {product.imageUrl ? "Change photo" : "Add photo"}
+            </button>
+          </div>
+        )}
         <div className="text-xs text-foreground-muted">{variant.title}</div>
       </td>
       <td className="py-3 pr-3 font-mono text-xs">{variant.sku}</td>
@@ -259,7 +283,7 @@ function VariantRow({ product, variant, first, statuses }: { product: AdminProdu
             {variant.isActive ? "Hide" : "Show"}
           </Button>
         </div>
-        {save.notice ?? toggleActive.notice ?? setStatus.notice}
+        {save.notice ?? toggleActive.notice ?? setStatus.notice ?? setImage.notice}
       </td>
     </tr>
   );

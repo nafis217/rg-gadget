@@ -106,6 +106,7 @@ export function OrbitHero() {
             >
               <ProductVisual
                 label={activeProduct.imageLabel}
+                imageUrl={activeProduct.imageUrl}
                 categorySlug={activeProduct.categorySlug}
                 glowHex={activeVariant.backdropHex}
               />

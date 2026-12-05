@@ -124,6 +124,7 @@ export function PopupsManager() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <ProductVisual
                 label={quickViewProduct.imageLabel}
+                imageUrl={quickViewProduct.imageUrl}
                 categorySlug={quickViewProduct.categorySlug}
                 glowHex={quickViewProduct.variants[0].backdropHex}
               />

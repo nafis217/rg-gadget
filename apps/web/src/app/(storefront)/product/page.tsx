@@ -108,6 +108,7 @@ function ProductDetail({ product }: { product: Product }) {
           <div className="lg:col-span-6">
             <ProductVisual
               label={`${product.name} · ${variant.colorName}`}
+              imageUrl={product.imageUrl}
               categorySlug={product.categorySlug}
               glowHex={variant.backdropHex}
             />

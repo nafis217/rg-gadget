@@ -161,7 +161,7 @@ function ShopContent() {
             return (
               <Card key={p.id} className={`p-4 ${view === "list" ? "flex flex-col gap-4 sm:flex-row sm:items-center" : "flex flex-col justify-between"}`}>
                 <div className={view === "list" ? "w-full sm:w-44 shrink-0" : ""}>
-                  <ProductVisual label={p.imageLabel} categorySlug={p.categorySlug} glowHex={v.backdropHex} />
+                  <ProductVisual label={p.imageLabel} imageUrl={p.imageUrl} categorySlug={p.categorySlug} glowHex={v.backdropHex} />
                 </div>
                 <div className="mt-3 flex flex-1 flex-col justify-between sm:mt-0">
                   <div>

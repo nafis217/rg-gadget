@@ -17,6 +17,7 @@ export interface ProductRow {
   is_dji_drone: number;
   whats_in_box: string;
   specs: string;
+  image_url: string | null;
   created_at: string;
   category_name: string;
   zone_theme: string;
@@ -108,6 +109,7 @@ export async function storefrontProducts(db: D1Database) {
         whatsInTheBox: parseArray<string>(p.whats_in_box),
         specs: parseArray<{ group: string; key: string; value: string }>(p.specs),
         imageLabel: p.name,
+        imageUrl: p.image_url,
         variants: vs.map((v) => {
           const f = flash.get(v.id);
           const onSale = f && (f.cap == null || f.sold < f.cap) && f.sale_price < v.price;

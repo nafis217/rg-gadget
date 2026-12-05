@@ -161,7 +161,7 @@ export default function HomePage() {
                   <Card key={p.id} orbit className="overflow-hidden p-5">
                     <div className="grid grid-cols-1 gap-5 sm:grid-cols-12">
                       <div className="sm:col-span-5">
-                        <ProductVisual label={p.imageLabel} categorySlug={p.categorySlug} glowHex={v.backdropHex} />
+                        <ProductVisual label={p.imageLabel} imageUrl={p.imageUrl} categorySlug={p.categorySlug} glowHex={v.backdropHex} />
                       </div>
                       <div className="flex flex-col justify-between sm:col-span-7">
                         <div>
@@ -221,7 +221,7 @@ export default function HomePage() {
                 return (
                   <Card key={p.id} className="group flex flex-col justify-between p-4 hover:border-[var(--accent)]">
                     <div>
-                      <ProductVisual label={p.imageLabel} categorySlug={p.categorySlug} glowHex={v.backdropHex} />
+                      <ProductVisual label={p.imageLabel} imageUrl={p.imageUrl} categorySlug={p.categorySlug} glowHex={v.backdropHex} />
                       <div className="mt-3 flex items-center justify-between">
                         <span className="text-xs font-medium text-foreground-muted">{p.brandName}</span>
                         {p.isPreOrder && <Badge variant="amber">Pre-Order</Badge>}

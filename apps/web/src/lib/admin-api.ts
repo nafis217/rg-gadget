@@ -67,6 +67,7 @@ export interface AdminProduct {
   preOrderEta: string | null;
   category: string;
   brand: string;
+  imageUrl: string | null;
   variants: AdminVariant[];
 }
 

@@ -114,7 +114,7 @@ adminRoutes.get("/products", requireRoles(ROLES.catalog), async (c) => {
   const products = await all<Record<string, unknown> & { id: string; is_pre_order: number }>(
     db,
     `SELECT id, name, slug, tagline, description, condition, publish_status AS publishStatus, is_pre_order, pre_order_eta AS preOrderEta,
-            category_slug AS category, brand_slug AS brand FROM products ORDER BY created_at DESC`
+            category_slug AS category, brand_slug AS brand, image_url AS imageUrl FROM products ORDER BY created_at DESC`
   );
   const variants = await all<Record<string, unknown> & { product_id: string; is_active: number }>(
     db,
@@ -127,6 +127,10 @@ adminRoutes.get("/products", requireRoles(ROLES.catalog), async (c) => {
     variants: variants.filter((v) => v.product_id === p.id).map(({ product_id: _p, is_active, ...v }) => ({ ...v, isActive: !!is_active })),
   })));
 });
+
+/** Optional product photo: empty clears it; otherwise an https URL. */
+const isImageUrl = (v: unknown) =>
+  v == null || (typeof v === "string" && (v.trim() === "" || (/^https:\/\/[^\s"'<>]+$/.test(v.trim()) && v.trim().length <= 500)));
 
 function variantError(v: Record<string, unknown>): string | null {
   if (!isText(v.sku, 64)) return "SKU is required (max 64 characters).";
@@ -146,6 +150,7 @@ adminRoutes.post("/products", requireRoles(ROLES.catalog), async (c) => {
   const v = (b.variant ?? {}) as Record<string, unknown>;
   if (!isText(b.name, 160)) return bad(c, "Product name is required (max 160 characters).");
   if (!isOptText(b.tagline, 200) || !isOptText(b.description, 4000)) return bad(c, "Tagline (200) or description (4000) is too long.");
+  if (!isImageUrl(b.imageUrl)) return bad(c, "Image URL must be an https:// link (max 500 characters).");
   if (!CONDITIONS.includes(String(b.condition))) return bad(c, "Unknown condition.");
   if (!PUBLISH_STATUSES.includes(String(b.publishStatus))) return bad(c, "Unknown publish status.");
   const vErr = variantError(v);
@@ -164,9 +169,10 @@ adminRoutes.post("/products", requireRoles(ROLES.catalog), async (c) => {
   const cmp = num(v.compareAtPhp);
   await db.batch([
     stmt(db,
-      `INSERT INTO products (id, slug, name, tagline, description, category_slug, brand_slug, condition, publish_status, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      productId, slug, b.name.trim(), trimmed(b.tagline) || null, trimmed(b.description) || null, b.categorySlug, b.brandSlug, b.condition, b.publishStatus, nowIso()),
+      `INSERT INTO products (id, slug, name, tagline, description, category_slug, brand_slug, condition, publish_status, image_url, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      productId, slug, b.name.trim(), trimmed(b.tagline) || null, trimmed(b.description) || null, b.categorySlug, b.brandSlug, b.condition, b.publishStatus,
+      trimmed(b.imageUrl) || null, nowIso()),
     stmt(db,
       `INSERT INTO variants (id, product_id, sku, title, color_name, color_hex, backdrop_hex, price, compare_at, is_default, on_hand)
        VALUES (?,?,?,?,?,?,?,?,?,1,?)`,
@@ -186,6 +192,7 @@ adminRoutes.patch("/products/:id", requireRoles(ROLES.catalog), async (c) => {
   if (!isOptText(b.tagline, 200) || !isOptText(b.description, 4000) || !isOptText(b.preOrderEta, 120)) return bad(c, "A text field is too long.");
   if (b.publishStatus != null && !PUBLISH_STATUSES.includes(String(b.publishStatus))) return bad(c, "Unknown publish status.");
   if (b.condition != null && !CONDITIONS.includes(String(b.condition))) return bad(c, "Unknown condition.");
+  if (!isImageUrl(b.imageUrl)) return bad(c, "Image URL must be an https:// link (max 500 characters).");
 
   const sets: string[] = [];
   const vals: unknown[] = [];
@@ -197,6 +204,7 @@ adminRoutes.patch("/products/:id", requireRoles(ROLES.catalog), async (c) => {
   if (bool(b.isPreOrder) != null) set("is_pre_order", b.isPreOrder ? 1 : 0);
   if (typeof b.preOrderEta === "string") set("pre_order_eta", b.preOrderEta.trim());
   if (typeof b.publishStatus === "string") set("publish_status", b.publishStatus);
+  if (typeof b.imageUrl === "string") set("image_url", b.imageUrl.trim() || null);
   set("updated_at", nowIso());
   await c.env.DB.batch([
     stmt(db, `UPDATE products SET ${sets.join(", ")} WHERE id = ?`, ...vals, id),
